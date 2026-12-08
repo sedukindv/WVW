@@ -98,7 +98,7 @@
   width: 43px;
   height: 43px;
   background: var(--accent-dim);
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
   border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
   border-radius: 11px;
 }
@@ -128,7 +128,7 @@
 }
 .dv-card-open {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
   white-space: nowrap;
 }
 .dv-empty {
@@ -249,7 +249,7 @@
   color: var(--text);
 }
 .dv-side-tabs button.active {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
   background: var(--accent-dim);
   font-weight: 650;
 }
@@ -282,7 +282,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--success, #36ad81);
+  color: var(--success-text, var(--success));
   font-size: 10px;
   white-space: nowrap;
 }
@@ -406,6 +406,27 @@
 .dv-toggle input {
   accent-color: var(--accent);
 }
+.dv-field-checkbox {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-self: start;
+  min-height: 36px;
+  cursor: pointer;
+}
+.dv-field-checkbox > .dv-toggle {
+  grid-area: 1 / 1;
+}
+.dv-field-checkbox > small {
+  grid-column: 2;
+}
+.dv-field textarea.field {
+  height: auto;
+  min-height: 90px;
+}
+.dv-clock-actions {
+  margin-bottom: 12px;
+}
 .dv-form-footer {
   position: sticky;
   bottom: -25px;
@@ -461,7 +482,7 @@
   margin-bottom: 18px;
 }
 .dv-note > svg {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
   width: 16px;
   height: 16px;
   flex: none;
@@ -475,17 +496,32 @@
 }
 .dv-network-subtabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
+  margin-bottom: 10px;
 }
+.dv-network-subtabs [aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+.dv-config-block + .dv-config-block { margin-top: 14px; }
+.dv-config-block > h3 { font-size: 14px; margin: 0 0 9px; }
+.dv-schedule-day { padding: 7px 9px; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 8px; }
+.dv-schedule-day summary { cursor: pointer; font-size: 13px; }
+.dv-schedule-day[open] summary { margin-bottom: 8px; }
 .dv-schedule-value {
   display: grid;
-  grid-template-columns: 45px 1fr auto 1fr;
-  gap: 5px;
-  align-items: center;
+  grid-template-columns: minmax(70px, .6fr) repeat(2, minmax(92px, 1fr));
+  gap: 7px;
+  align-items: end;
+  padding-block: 4px;
 }
-.dv-schedule-value .field {
-  padding: 0 5px;
-  font-size: 10px;
+.dv-schedule-enabled { display: flex; align-items: center; gap: 5px; min-height: 36px; font-size: 12px; }
+.dv-mask { padding: 9px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.dv-mask h4 { margin: 0 0 8px; }
+.dv-mask-preview { position: relative; overflow: hidden; aspect-ratio: 16 / 9; margin-bottom: 8px; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 5px; }
+.dv-mask-preview span { position: absolute; background: var(--accent-dim); border: 1px solid var(--accent); cursor: move; touch-action: none; }
+.dv-mask-edges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+@media (max-width: 400px) {
+  .dv-schedule-value { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dv-schedule-value > :first-child { grid-column: 1 / -1; }
 }
 .dv-storage-grid {
   display: grid;
@@ -501,7 +537,7 @@
 .dv-storage-card > svg {
   width: 30px;
   height: 30px;
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 .dv-storage-card h4 {
   font-size: 14px;
@@ -565,7 +601,7 @@
   box-shadow: 0 20px 80px #0008;
 }
 .dv-confirm-icon {
-  color: var(--warning, #e0a24c);
+  color: var(--warning-text, var(--warning));
   width: 42px;
   height: 42px;
   border: 1px solid currentColor;
@@ -835,3 +871,12 @@
   padding-top: 15px;
   border-top: 1px solid var(--line);
 }
+
+.dv-service-states { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:16px 0 0; }
+.dv-service-states > div {padding:10px;border:1px solid var(--line);border-radius:var(--radius,8px);}
+.dv-service-states dt {color:var(--muted);font-size:11px;}
+.dv-service-states dd {margin:5px 0 0;font-size:12px;}
+.dv-service-states .confirmed {color: var(--success-text, var(--success));}
+.dv-service-states .unknown {color:var(--muted);}
+
+.dv-network-subtabs .btn[aria-pressed="true"] {color: var(--accent-text, var(--accent));background:var(--accent-dim);border-color:var(--accent);}

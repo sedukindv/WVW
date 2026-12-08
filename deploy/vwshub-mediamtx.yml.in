@@ -1,0 +1,39 @@
+logLevel: info
+logDestinations: [stdout]
+
+# Dedicated, loopback-only instance. It does not change the MediaMTX service
+# used by WVW or any other application.
+api: true
+apiAddress: 127.0.0.1:19997
+
+rtsp: true
+rtspAddress: 127.0.0.1:18554
+rtspTransports: [tcp]
+
+hls: false
+webrtc: false
+rtmp: false
+srt: false
+
+# The API and RTSP listeners are loopback-only. Anonymous read is accepted
+# only from this host; no MediaMTX listener is exposed to the LAN.
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: ["127.0.0.1/32", "::1/128"]
+    permissions:
+      - action: read
+  - user: vwshub-api
+    pass: @API_PASSWORD@
+    ips: ["127.0.0.1/32", "::1/128"]
+    permissions:
+      - action: api
+
+pathDefaults:
+  sourceOnDemand: true
+  sourceOnDemandStartTimeout: 15s
+  sourceOnDemandCloseAfter: 5s
+  rtspTransport: tcp
+
+paths: {}

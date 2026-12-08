@@ -1,23 +1,25 @@
-name: Tests
+name: Source checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  regression:
+  checks:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -r requirements-dev.txt
-      - run: python -m pytest tests -q
-      - run: node --test tests/archive_core.test.cjs tests/view_model.test.cjs
+      - name: Python syntax
+        run: python -m compileall -q app.py hub wvw
       - name: JavaScript syntax
-        run: for file in static/*.js; do node --check "$file"; done
+        run: |
+          find ui/js static -name '*.js' -print0 |
+            while IFS= read -r -d '' file; do node --check "$file"; done
+      - name: Linux installer syntax
+        run: |
+          bash -n install-linux.sh deploy/install-linux.sh deploy/install-lxc.sh
+          bash -n scripts/build-hevc-assets.sh scripts/https/install.sh

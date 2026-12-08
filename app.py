@@ -1,8 +1,8 @@
-"""VWSHub 0.8.5 entry point. Use a production WSGI server for deployment."""
-import os
-from hub.core import create_app
+"""Launch the WVW application with a single process for its media workers."""
 
-app=create_app()
-
-if __name__=="__main__":
-    app.run(host=os.getenv("HOST","127.0.0.1"),port=int(os.getenv("PORT","5000")),threaded=True,debug=False)
+if __name__ == "__main__":
+    from wvw.launcher import main
+    main()
+else:
+    from wvw.application import create_app
+    app = create_app()

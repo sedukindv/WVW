@@ -23,23 +23,69 @@
       }[name] || name,
     );
   const titles = {
-    location: ["Дата и время", "Date and time"],
+    location: ["Время и синхронизация", "Time and synchronization"],
     ntp: ["NTP", "NTP"],
-    general: ["Общие", "General"],
-    recording: ["Запись", "Recording"],
-    encoder: ["Сжатие", "Encoding"],
+    general: ["Система", "System"],
+    recording: ["Запись и хранилище", "Recording and storage"],
+    encoder: ["Видеопотоки", "Video streams"],
     network: ["Сеть", "Network"],
     dhcp: ["DHCP", "DHCP"],
     dns: ["DNS", "DNS"],
-    osd: ["Маски и титры", "Overlays"],
+    osd: ["Названия и маски", "Names and privacy masks"],
     imaging: ["Изображение", "Image"],
     maintenance: ["Обслуживание", "Maintenance"],
     digital: ["Цифровые каналы", "Digital channels"],
-    storage: ["Носители", "Storage"],
-    users: ["Пользователи", "Accounts"],
+    storage: ["Хранилище", "Storage"],
+    users: ["Пользователи и доступ", "Accounts and access"],
     ptz: ["PTZ", "PTZ"],
-    info: ["Информация", "Information"],
+    events: ["События", "Events"],
+    info: ["Обзор устройства", "Device overview"],
   };
+  const sectionIcons = {
+    info: "list-checks", general: "cpu", location: "clock-3", recording: "circle-dot",
+    events: "bell", encoder: "video", network: "network", osd: "scan-text",
+    imaging: "image", maintenance: "wrench", digital: "cctv", storage: "hard-drive",
+    users: "users-round", ptz: "move",
+  };
+  const sectionGroups = [
+    { id: "device", label: ["Устройство", "Device"], icon: "server", sections: ["info", "general", "location", "network", "maintenance", "users"] },
+    { id: "video", label: ["Видео и каналы", "Video and channels"], icon: "video", sections: ["encoder", "imaging", "osd", "digital", "ptz"] },
+    { id: "record", label: ["Запись и события", "Recording and events"], icon: "archive", sections: ["recording", "events", "storage"] },
+  ];
+  function createDialogFocus(doc) {
+    const stack=[];
+    const focusable=scope=>Array.from(scope.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled):not([type=hidden]),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')).filter(node=>!node.disabled && !node.closest("[hidden],[inert]") && node.getClientRects().length);
+    const keydown=event=>{
+      const top=stack.at(-1);
+      if(!top?.scope.isConnected) return;
+      if(event.key==="Escape") {
+        event.preventDefault();event.stopPropagation();top.cancel();
+      } else if(event.key==="Tab") {
+        const nodes=focusable(top.scope),first=nodes[0],last=nodes.at(-1);
+        if(!first) {event.preventDefault();top.scope.focus();return;}
+        if(!top.scope.contains(doc.activeElement) || (event.shiftKey ? doc.activeElement===first : doc.activeElement===last)) {
+          event.preventDefault();event.stopPropagation();(event.shiftKey?last:first).focus();
+        }
+      }
+    };
+    doc.addEventListener("keydown",keydown,true);
+    return {
+      push(scope,cancel,returnTo=doc.activeElement) {
+        const entry={scope,cancel,returnTo};stack.push(entry);
+        return {close(restore=true) {
+          const index=stack.indexOf(entry);if(index<0)return;
+          const wasTop=index===stack.length-1;stack.splice(index,1);
+          if(!restore || !wasTop)return;
+          queueMicrotask(()=>{
+            const current=stack.at(-1);
+            if(returnTo?.isConnected && !returnTo.disabled && (!current || current.scope.contains(returnTo))) returnTo.focus();
+            else if(current?.scope.isConnected) (focusable(current.scope)[0] || current.scope).focus();
+          });
+        }};
+      },
+      dispose() {stack.length=0;doc.removeEventListener("keydown",keydown,true);}
+    };
+  }
   function mount(options) {
     const {
       root,
@@ -51,7 +97,7 @@
     const en = (options.language || document.documentElement.lang).startsWith(
         "en",
       ),
-      t = (ru, eng) => (en ? eng : ru);
+      t = (ru, eng) => window.vwsTranslate?.(ru) || (en ? eng : ru);
     const title = (key) => titles[key]?.[en ? 1 : 0] || key;
     let disposed = false,
       category = "all",
@@ -60,9 +106,13 @@
       aborter = null,
       version = 0,
       selected = null,
+      reportedWebPort = null,
       cap = null,
       active = "info",
-      ptzStop = null;
+      ptzStop = null,
+      dialogFocus = null,
+      dialogOrigin = null,
+      finishConfirmation = null;
     const cameraGroups = new Map();
     cameras.forEach((cam) => {
       const key = cam.recorder_id || [cam.protocol, cam.ip, cam.port].join("|");
@@ -99,8 +149,8 @@
       `<div class="dv-empty">${svg("device")}<p>${esc(message)}</p></div>`;
     const busy = () =>
       `<div class="dv-empty" role="status"><span class="dv-spinner"></span><p>${t("Запрос к устройству…", "Reading device…")}</p></div>`;
-    const field = (label, content, hint = "") =>
-      `<label class="dv-field"><span>${esc(label)}</span>${content}${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
+    const field = (label, content, hint = "", checkbox = false) =>
+      `<label class="dv-field${checkbox ? " dv-field-checkbox" : ""}"><span>${esc(label)}</span>${content}${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
     const note = (text) =>
       `<div class="dv-note">${svg("warning")}<p>${esc(text)}</p></div>`;
     if (!isAdmin) {
@@ -112,13 +162,15 @@
       );
       return () => {};
     }
+    const focusScope=createDialogFocus(document);
+    const inline = options.inline === true;
     function board() {
       const counts = {
         all: devices.length,
         dvrip: devices.filter((c) => c.protocol === "dvrip").length,
         onvif: devices.filter((c) => c.protocol !== "dvrip").length,
       };
-      root.innerHTML = `<section class="dv-page"><header class="dv-heading page-head"><div><p class="eyebrow">${t("ОБОРУДОВАНИЕ", "HARDWARE")}</p><h1>${t("Управление оборудованием", "Hardware management")}</h1><p>${t("Настройки регистраторов и камер в одном рабочем пространстве.", "Configure recorders and cameras in one workspace.")}</p></div><div class="page-actions"><span class="dv-total">${devices.length} ${t("устройств", "devices")}</span><button type="button" class="btn btn-primary" id="device-add-recorder">${options.hub?.icon("plus") || "+"}${t("Каталог устройств", "Device catalog")}</button></div></header><div class="dv-board-toolbar"><div class="dv-category-tabs" role="tablist">${[
+      root.innerHTML = `<section class="dv-page"><header class="dv-heading page-head"><div><p class="eyebrow">${t("ОБОРУДОВАНИЕ", "HARDWARE")}</p><h1>${t("Управление устройствами", "Device management")}</h1><p>${t("Настройки регистраторов и камер в одном рабочем пространстве.", "Configure recorders and cameras in one workspace.")}</p></div><div class="page-actions"><span class="dv-total">${devices.length} ${t("устройств", "devices")}</span><button type="button" class="btn btn-primary" id="device-add-recorder">${options.hub?.icon("plus") || "+"}${t("Каталог устройств", "Device catalog")}</button></div></header><div class="dv-board-toolbar"><div class="dv-category-tabs" role="tablist">${[
         ["all", t("Все устройства", "All devices")],
         ["dvrip", t("XM / регистраторы", "XM / recorders")],
         ["onvif", t("IP / ONVIF", "IP / ONVIF")],
@@ -165,7 +217,7 @@
         ? matches
             .map(
               (c) =>
-                `<div class="dv-card-wrap"><button type="button" class="dv-card" data-open-device="${esc(c.id)}"><span class="dv-card-icon">${svg(c.protocol === "dvrip" ? "device" : "camera")}</span><span class="dv-card-copy"><b>${esc(c.recorder_name || c.name)}</b><small>${esc(c.ip)} · ${c.protocol === "dvrip" ? "DVRIP" : "ONVIF"}</small><span>${c.members.length} ${t("канал(ов) в проекте", "project channel(s)")}</span></span><span class="dv-card-open">${t("Настроить", "Configure")} →</span></button><button type="button" class="icon-btn dv-rename" data-rename-recorder="${esc(c.id)}" title="${t("Имя регистратора", "Recorder name")}" aria-label="${t("Имя регистратора", "Recorder name")}">${options.hub?.icon("edit") || "✎"}</button></div>`,
+                `<div class="dv-card-wrap"><button type="button" class="dv-card" data-open-device="${esc(c.id)}"><span class="dv-card-icon">${svg(c.protocol === "dvrip" ? "device" : "camera")}</span><span class="dv-card-copy"><b data-no-i18n>${esc(c.recorder_name || c.name)}</b><small data-no-i18n>${esc(c.ip)} · ${c.protocol === "dvrip" ? "DVRIP" : "ONVIF"}</small><span>${c.members.length} ${t("канал(ов) в проекте", "project channel(s)")}</span></span><span class="dv-card-open">${t("Настроить", "Configure")} →</span></button><button type="button" class="icon-btn dv-rename" data-rename-recorder="${esc(c.id)}" title="${t("Имя регистратора", "Recorder name")}" aria-label="${t("Имя регистратора", "Recorder name")}">${options.hub?.icon("edit") || "✎"}</button></div>`,
             )
             .join("")
         : empty(
@@ -189,48 +241,67 @@
             open(devices.find((c) => c.id === b.dataset.openDevice))),
       );
     }
-    function close() {
+    function close(restoreFocus = true) {
       ++version;
+      finishConfirmation?.(false,false);
       ptzStop?.();
       ptzStop = null;
       aborter?.abort();
       dialog?.remove();
       dialog = null;
+      dialogFocus?.close(restoreFocus);
+      dialogFocus = null;
+      dialogOrigin = null;
     }
     function webURL(cam) {
       try {
         if (!cam.ip || /[\s/@?#\\]/.test(cam.ip)) return "";
         return new URL(
-          `http://${cam.ip.includes(":") ? "[" + cam.ip + "]" : cam.ip}${cam.web_port ? ":" + Number(cam.web_port) : ""}`,
+          `http://${cam.ip.includes(":") ? "[" + cam.ip + "]" : cam.ip}${(cam.web_port || (cam.protocol === "onvif" && cam.port)) ? ":" + Number(cam.web_port || cam.port) : ""}`,
         ).href;
       } catch (_) {
         return "";
       }
     }
+    function deviceWebLink() {
+      const url = webURL({ ...selected, web_port: reportedWebPort || selected.web_port });
+      return url ? `<a class="btn btn-sm device-console-web" data-web href="${esc(url)}" target="_blank" rel="noopener noreferrer">${svg("link")}${t("Веб-интерфейс", "Web interface")}</a>` : "";
+    }
     async function open(cam) {
-      close();
+      const origin=dialog ? dialogOrigin : document.activeElement;
+      close(false);
+      dialogOrigin=origin;
       selected = cam;
+      reportedWebPort = null;
       active = "info";
       aborter = new AbortController();
       const generation = ++version;
       dialog = document.createElement("div");
       dialog.className = "dv-backdrop";
-      dialog.innerHTML = `<section class="dv-dialog" role="dialog" aria-modal="true" aria-labelledby="dv-dialog-title"><header class="dv-dialog-heading"><span class="dv-card-icon">${svg(cam.protocol === "dvrip" ? "device" : "camera")}</span><div><h2 id="dv-dialog-title">${esc(cam.recorder_name || cam.name)}</h2><p>${esc(cam.ip)} · ${cam.protocol === "dvrip" ? "XM / DVRIP" : "ONVIF"}</p></div><a class="btn btn-sm" data-web target="_blank" rel="noopener noreferrer">${svg("link")} ${t("Веб-интерфейс", "Web interface")}</a><button type="button" class="icon-btn" data-refresh aria-label="${t("Обновить", "Refresh")}">${svg("refresh")}</button><button type="button" class="icon-btn" data-close aria-label="${t("Закрыть", "Close")}">${svg("close")}</button></header><div class="dv-dialog-main" data-workspace>${busy()}</div></section>`;
+      dialog.innerHTML = `<section class="dv-dialog" role="dialog" aria-modal="true" aria-labelledby="dv-dialog-title" tabindex="-1"><header class="dv-dialog-heading"><span class="dv-card-icon">${svg(cam.protocol === "dvrip" ? "device" : "camera")}</span><div><h2 id="dv-dialog-title" data-no-i18n>${esc(cam.recorder_name || cam.name)}</h2><p data-no-i18n>${esc(cam.ip)} · ${cam.protocol === "dvrip" ? "XM / DVRIP" : "ONVIF"}</p></div><a class="btn btn-sm" data-web target="_blank" rel="noopener noreferrer">${svg("link")} ${t("Веб-интерфейс", "Web interface")}</a><button type="button" class="icon-btn" data-refresh aria-label="${t("Обновить", "Refresh")}">${svg("refresh")}</button><button type="button" class="icon-btn" data-close aria-label="${t("Закрыть", "Close")}">${svg("close")}</button></header><div class="dv-dialog-main" data-workspace>${busy()}</div></section>`;
+      if (inline) {
+        dialog.className = "device-workspace dv-page";
+        dialog.innerHTML = `<div class="device-command-content" data-workspace>${busy()}</div>`;
+        root.append(dialog);
+      } else {
       document.body.append(dialog);
-      q("[data-close]", dialog).onclick = close;
+      dialogFocus=focusScope.push(q(".dv-dialog",dialog),()=>close(),origin);
+      q("[data-close]", dialog).onclick = () => close();
       q("[data-refresh]", dialog).onclick = () => open(selected);
       const web = q("[data-web]", dialog),
         href = webURL(cam);
       web.hidden = !href;
       if (href) web.href = href;
       q("[data-close]", dialog).focus();
+      }
       try {
         cap = await request("/api/device/capabilities");
         if (disposed || generation !== version || !dialog) return;
         draw();
       } catch (e) {
         if (generation === version && dialog) {
-          q("[data-workspace]", dialog).innerHTML = empty(e.message);
+          q("[data-workspace]", dialog).innerHTML = `${empty(e.message)}${inline ? `<div class="device-console-groups"><button type="button" data-retry>${t("Повторить подключение", "Retry connection")}</button>${deviceWebLink()}</div>` : ""}`;
+          q("[data-retry]", dialog)?.addEventListener("click", () => open(cam));
           fail(e);
         }
       }
@@ -242,7 +313,7 @@
         tabs = xm
           ? [
               "info",
-              ...(cap.sections || []).map((s) => s.id),
+              ...(cap.sections || []).map((s) => s.id).filter((id) => !["ntp", "dhcp", "dns", "storage_policy"].includes(id)),
               "storage",
               "users",
               ...(cap.capabilities?.ptz ? ["ptz"] : []),
@@ -252,10 +323,38 @@
               ...(cap.capabilities?.encoder ? ["encoder"] : []),
               ...(cap.capabilities?.imaging ? ["imaging"] : []),
               "network",
+              ...(cap.capabilities?.time || cap.capabilities?.ntp_read ? ["location"] : []),
               "users",
               ...(cap.capabilities?.ptz ? ["ptz"] : []),
             ];
-      q("[data-workspace]", dialog).innerHTML =
+      if (inline) {
+        const groups = sectionGroups.map(group => ({ ...group, sections: group.sections.filter(id => tabs.includes(id)) })).filter(group => group.sections.length);
+        const group = groups.find(item => item.sections.includes(active)) || groups[0];
+        const focused = document.activeElement;
+        const focusSection = focused?.dataset.section;
+        const focusGroup = focused?.dataset.deviceGroup;
+        q("[data-workspace]", dialog).innerHTML = `<div class="device-console">
+          <nav class="device-console-groups" aria-label="${t("Категории устройства", "Device categories")}">
+            ${groups.map(item => `<button type="button" data-device-group="${item.id}" aria-pressed="${item === group}">${svg(item.icon)}<span>${t(...item.label)}</span></button>`).join("")}
+            ${deviceWebLink()}
+          </nav>
+          <section class="device-console-panel" aria-labelledby="device-console-heading">
+            <nav class="device-console-sections" aria-label="${t("Разделы устройства", "Device sections")}">
+              ${group.sections.map(id => `<button type="button" data-section="${id}" aria-pressed="${active === id}">${svg(sectionIcons[id])}<span>${title(id)}</span></button>`).join("")}
+            </nav>
+            <header class="device-console-heading"><span class="device-glyph">${svg(sectionIcons[active])}</span><h2 id="device-console-heading">${title(active)}</h2></header>
+            <div class="device-console-body" data-content></div>
+          </section>
+        </div>`;
+        qa("[data-device-group]", dialog).forEach(button => button.onclick = () => {
+          const next = groups.find(item => item.id === button.dataset.deviceGroup);
+          if (next === group) return;
+          active = next.sections[0];
+          draw();
+        });
+        if (focusGroup) q(`[data-device-group="${focusGroup}"]`, dialog)?.focus({ preventScroll: true });
+        if (focusSection) q(`[data-section="${focusSection}"]`, dialog)?.focus({ preventScroll: true });
+      } else q("[data-workspace]", dialog).innerHTML =
         `<nav class="dv-side-tabs" aria-label="${t("Настройки устройства", "Device settings")}">${tabs.map((id) => `<button type="button" data-section="${id}" class="${active === id ? "active" : ""}">${title(id)}</button>`).join("")}</nav><div class="dv-section"><header class="dv-section-heading"><div><span>${xm ? "XM / DVRIP" : "ONVIF"}</span><h3>${title(active)}</h3></div><span class="dv-connected">${t("Связь установлена", "Connected")}</span></header><div data-content></div></div>`;
       qa("[data-section]", dialog).forEach(
         (b) =>
@@ -266,11 +365,17 @@
       );
       const content = q("[data-content]", dialog);
       if (active === "info") readInfo(content);
-      else if (active === "storage") readStorage(content);
+      else if (active === "storage") {
+        content.innerHTML = `<section class="dv-config-block"><h3>${t("Носители", "Disks")}</h3><div data-storage-inventory></div></section>
+          <section class="dv-config-block"><h3>${t("При заполнении носителя", "When the disk fills")}</h3><div data-storage-policy></div></section>`;
+        readStorage(q("[data-storage-inventory]", content));
+        readConfig(q("[data-storage-policy]", content), "storage_policy", 0);
+      }
       else if (active === "users") readUsers(content);
       else if (active === "ptz") readPTZ(content);
       else if (xm) readConfig(content, active, Number(selected.channel || 0));
       else if (active === "network") readONVIFNetwork(content);
+      else if (active === "location") readONVIFTime(content);
       else readONVIFSettings(content, active);
     }
     const isCurrent = (content, generation) =>
@@ -281,72 +386,102 @@
           resolve(false);
           return;
         }
+        finishConfirmation?.(false,false);
+        const returnTo=document.activeElement;
         const panel = document.createElement("div");
         panel.className = "dv-confirm-backdrop";
-        panel.innerHTML = `<section class="dv-confirm" role="alertdialog" aria-modal="true"><div class="dv-confirm-icon">${svg("warning")}</div><h3>${t("Подтвердите действие", "Confirm operation")}</h3><p>${esc(warning)}</p>${phrase ? field(t("Введите точное имя устройства", "Type the exact device name"), `<input class="field" data-phrase autocomplete="off" placeholder="${esc(phrase)}">`) : ""}<label class="dv-accept"><input type="checkbox" data-accept> ${t("Я понимаю последствия и подтверждаю действие", "I understand and confirm this action")}</label><div class="dv-action-row"><button class="btn" data-cancel>${t("Отмена", "Cancel")}</button><button class="btn ${destructive ? "btn-danger" : "btn-primary"}" data-confirm disabled>${t("Подтвердить", "Confirm")}</button></div></section>`;
-        dialog.append(panel);
+        panel.innerHTML = `<section class="dv-confirm" role="alertdialog" aria-modal="true" aria-labelledby="dv-confirm-title" aria-describedby="dv-confirm-message" tabindex="-1"><div class="dv-confirm-icon">${svg("warning")}</div><h3 id="dv-confirm-title">${t("Подтвердите действие", "Confirm operation")}</h3><p id="dv-confirm-message">${esc(warning)}</p>${phrase ? field(t("Введите точное имя устройства", "Type the exact device name"), `<input class="field" data-phrase autocomplete="off" placeholder="${esc(phrase)}">`) : ""}<label class="dv-accept"><input type="checkbox" data-accept> ${t("Я понимаю последствия и подтверждаю действие", "I understand and confirm this action")}</label><div class="dv-action-row"><button class="btn" data-cancel>${t("Отмена", "Cancel")}</button><button class="btn ${destructive ? "btn-danger" : "btn-primary"}" data-confirm disabled>${t("Подтвердить", "Confirm")}</button></div></section>`;
+        (inline ? document.body : dialog).append(panel);
+        let settled=false;
+        const finish=(accepted,restore=true)=>{
+          if(settled)return;settled=true;
+          if(finishConfirmation===finish)finishConfirmation=null;
+          panel.remove();resolve(accepted);confirmationFocus.close(restore);
+        };
+        const confirmationFocus=focusScope.push(q(".dv-confirm",panel),()=>finish(false),returnTo);
+        finishConfirmation=finish;
         const validate = () =>
           (q("[data-confirm]", panel).disabled =
             !q("[data-accept]", panel).checked ||
             (phrase && q("[data-phrase]", panel).value !== phrase));
         q("[data-accept]", panel).onchange = validate;
         q("[data-phrase]", panel)?.addEventListener("input", validate);
-        q("[data-cancel]", panel).onclick = () => {
-          panel.remove();
-          resolve(false);
-        };
-        q("[data-confirm]", panel).onclick = () => {
-          panel.remove();
-          resolve(true);
-        };
+        q("[data-cancel]", panel).onclick = () => finish(false);
+        q("[data-confirm]", panel).onclick = () => finish(true);
         (q("[data-phrase]", panel) || q("[data-accept]", panel)).focus();
       });
     }
     function infoTable(data) {
-      if (!data || !Object.keys(data).length)
-        return empty(t("Данные не предоставлены", "No information reported"));
-      return `<dl class="dv-info">${Object.entries(data)
-        .map(
-          ([key, value]) =>
-            `<div><dt>${esc(en ? key : { Manufacturer: "Производитель", Model: "Модель", DeviceType: "Тип", SerialNumber: "Серийный номер / Cloud ID", SerialNo: "Серийный номер / Cloud ID", SoftWareVersion: "Прошивка", FirmwareVersion: "Прошивка", BuildTime: "Дата прошивки", RunTime: "Время работы", VideoInChannel: "Видеоканалы", ChannelNum: "Каналы" }[key] || key)}</dt><dd>${esc(typeof value === "object" ? JSON.stringify(value, null, 2) : value)}</dd></div>`,
-        )
-        .join("")}</dl>`;
+      const labels = {
+        Manufacturer:["Производитель","Manufacturer"], Model:["Модель","Model"], DeviceType:["Тип устройства","Device type"],
+        SerialNumber:["Серийный номер","Serial number"], SerialNo:["Серийный номер","Serial number"],
+        SoftWareVersion:["Прошивка","Firmware"], FirmwareVersion:["Прошивка","Firmware"],
+        HardWare:["Аппаратная платформа","Hardware platform"], HardWareVersion:["Версия оборудования","Hardware version"], Hardware:["Аппаратная платформа","Hardware platform"], HardwareVersion:["Версия оборудования","Hardware version"], ProtocolVersion:["Версия протокола","Protocol version"],
+        BuildTime:["Дата прошивки","Build time"], VideoInChannel:["Аналоговые каналы","Analog inputs"], DigChannel:["IP-каналы","IP inputs"],
+        ChannelNum:["Каналы","Channels"], AudioInChannel:["Аудиовходы","Audio inputs"],
+        HostIP:["IP-адрес","IP address"], GateWay:["Шлюз","Gateway"], Gateway:["Шлюз","Gateway"], Submask:["Маска подсети","Subnet mask"],
+        HostName:["Сетевое имя","Network name"], MAC:["MAC-адрес","MAC address"], HttpPort:["HTTP-порт","HTTP port"],
+        TCPPort:["Порт управления","Management port"], UDPPort:["UDP-порт","UDP port"], RTSPPort:["RTSP-порт","RTSP port"],
+      };
+      const entries=Object.entries(data || {}).filter(([key,value])=>labels[key] && value!==null && typeof value!=="object");
+      if (!entries.length)return empty(t("Данные не предоставлены", "No information reported"));
+      return `<dl class="dv-info">${entries.map(([key,value])=>`<div><dt>${esc(t(...labels[key]))}</dt><dd data-no-i18n>${esc(value)}</dd></div>`).join("")}</dl>`;
+    }
+
+    function deviceClock(value) {
+      if(typeof value==="string")return value.replace("T"," ");
+      const clock=value?.LocalDateTime || value?.UTCDateTime;
+      const d=clock?.Date, time=clock?.Time;
+      if(!d || !time)return "—";
+      const pad=n=>String(n).padStart(2,"0");
+      return `${d.Year}-${pad(d.Month)}-${pad(d.Day)} ${pad(time.Hour)}:${pad(time.Minute)}:${pad(time.Second)}${value.UTCDateTime && !value.LocalDateTime ? " UTC" : ""}`;
+    }
+    function serviceStates(services) {
+      const labels={network:["Сеть","Network"],management:["Управление","Management"],live:["Живое видео","Live video"],archive:["Архив","Archive"],audio:["Аудио","Audio"]};
+      return `<dl class="dv-service-states">${Object.entries(labels).map(([key,label])=>`<div><dt>${esc(t(...label))}</dt><dd class="${services?.[key]==="confirmed" ? "confirmed" : "unknown"}">${esc(services?.[key]==="confirmed" ? t("Подтверждено","Confirmed") : t("Не проверено","Not checked"))}</dd></div>`).join("")}</dl>`;
+    }
+    function bindClockSync(button, content, refresh) {
+      if (!button) return;
+      button.onclick = async () => {
+        const generation = version;
+        const message = selected.protocol === "dvrip"
+          ? t("Установить время регистратора по часам сервера WVW с учётом часового пояса системы?", "Set the recorder clock from the WVW server using the site time zone?")
+          : t("Синхронизировать часы устройства по времени UTC сервера WVW?", "Synchronize the device clock with the WVW server UTC time?");
+        if (!(await confirmAction(message)) || !isCurrent(content, generation)) return;
+        button.disabled = true;
+        try {
+          const result = await request("/api/device/system", { action: "time", source: "server", confirm: true });
+          (result.saved === false ? onError : onSuccess)(result.message);
+          if (isCurrent(content, generation)) refresh();
+        } catch (error) {
+          if (isCurrent(content, generation)) fail(error);
+        } finally {
+          button.disabled = false;
+        }
+      };
+    }
+    function clockSyncControl(content, refresh) {
+      if (!cap.capabilities?.time) return;
+      content.insertAdjacentHTML("afterbegin", `<div class="dv-action-row dv-clock-actions"><button type="button" class="btn" data-time>${t("Синхронизировать время", "Synchronize time")}</button></div>`);
+      bindClockSync(q("[data-time]", content), content, refresh);
     }
     async function readInfo(content) {
       const generation = version;
       content.innerHTML = busy();
       try {
         const data = await request("/api/device/system", { action: "read" });
+        const httpPort=Number(data.network_display?.HttpPort || data.network_display?.HTTPPort);
+        if (!disposed && dialog && generation === version && Number.isInteger(httpPort) && httpPort >= 1 && httpPort <= 65535) {
+          reportedWebPort = httpPort;
+          const link=q("[data-web]",dialog),url=webURL({...selected,web_port:httpPort});
+          if(link && url)link.href=url;
+        }
         if (!isCurrent(content, generation)) return;
-        content.innerHTML = `<div class="dv-two-columns"><section class="dv-panel"><h4>${t("Об устройстве", "Device details")}</h4>${infoTable(data.system_info)}</section><section class="dv-panel"><h4>${t("Время и обслуживание", "Time and maintenance")}</h4><p class="dv-clock">${esc(typeof data.time === "object" ? JSON.stringify(data.time, null, 2) : data.time || "—")}</p><div class="dv-action-row"><button class="btn" data-time ${cap.capabilities?.time ? "" : "disabled"}>${t("Синхронизировать время", "Synchronize time")}</button><button class="btn btn-danger" data-reboot ${cap.capabilities?.reboot ? "" : "disabled"}>${t("Перезагрузить устройство", "Reboot device")}</button></div><p class="dv-muted">${t("Изменение времени влияет на временную шкалу архива. Перезагрузка временно отключит все каналы.", "Clock changes affect archive timestamps. A reboot temporarily disconnects every channel.")}</p></section><section class="dv-panel dv-wide"><h4>${t("Сетевые сведения", "Network details")}</h4>${infoTable(Array.isArray(data.network) ? { interfaces: data.network } : data.network || {})}</section></div>`;
-        q("[data-time]", content).onclick = async () => {
-          if (
-            !(await confirmAction(
-              t(
-                "Синхронизировать часы устройства со временем этого компьютера?",
-                "Synchronize the device clock with this computer?",
-              ),
-            ))
-          )
-            return;
-          const now = new Date(),
-            p = (n) => String(n).padStart(2, "0"),
-            local = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}T${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`;
-          try {
-            await request("/api/device/system", {
-              action: "time",
-              utc: now.toISOString(),
-              local_time: local,
-            });
-            onSuccess(
-              t("Команда установки времени отправлена", "Time update sent"),
-            );
-            readInfo(content);
-          } catch (e) {
-            fail(e);
-          }
-        };
-        q("[data-reboot]", content).onclick = async () => {
+        content.innerHTML = `<div class="dv-two-columns"><section class="dv-panel"><h4>${t("Об устройстве", "Device details")}</h4>${infoTable(data.system_info)}${serviceStates(data.services)}</section><section class="dv-panel"><h4>${t("Сетевые сведения", "Network details")}</h4>${infoTable(data.network_display || (Array.isArray(data.network) ? {} : data.network || {}))}</section><section class="dv-panel dv-wide"><h4>${t("Время и обслуживание", "Time and maintenance")}</h4><p class="dv-clock">${esc(deviceClock(data.time))}</p><div class="dv-action-row"><button class="btn" data-time ${cap.capabilities?.time && data.time != null ? "" : "disabled hidden"}>${t("Синхронизировать время", "Synchronize time")}</button><button class="btn btn-danger" data-reboot ${cap.capabilities?.reboot ? "" : "disabled"}>${t("Перезапустить регистратор", "Restart recorder")}</button></div><p class="dv-muted">${t("Изменение времени влияет на временную шкалу архива. Перезагрузка временно отключит все каналы.", "Clock changes affect archive timestamps. A reboot temporarily disconnects every channel.")}</p></section></div>`;
+        bindClockSync(q("[data-time]", content), content, () => readInfo(content));
+        q("[data-reboot]", content).onclick = async (event) => {
+          const trigger=event.currentTarget;
+          if(trigger.disabled)return;
           if (
             !(await confirmAction(
               t(
@@ -358,15 +493,22 @@
           )
             return;
           try {
-            await request("/api/device/system", {
+            trigger.disabled=true;
+            const result=await request("/api/device/system", {
               action: "reboot",
               confirm: true,
+              device_name: selected.recorder_name || selected.name,
             });
             onSuccess(
-              t("Команда перезагрузки отправлена", "Reboot command sent"),
+              result.message || t("Команда перезапуска отправлена; завершение ещё не подтверждено", "Restart requested; completion is not confirmed yet"),
             );
+            const check=document.createElement("button");
+            check.className="btn"; check.type="button";
+            check.textContent=t("Проверить доступность после перезапуска", "Check availability after restart");
+            check.onclick=()=>readInfo(content);
+            trigger.after(check);
           } catch (e) {
-            fail(e);
+            trigger.disabled=false; fail(e);
           }
         };
       } catch (e) {
@@ -400,44 +542,148 @@
         )
         .join(" / ");
     }
+    const weekdays = en ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] :
+      ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"];
     function configInput(f, i) {
       const attr = `data-field="${i}" ${f.editable ? "" : "disabled"}`;
       if (f.type === "boolean")
-        return `<label class="dv-toggle"><input type="checkbox" ${attr} ${f.value ? "checked" : ""}><span>${t("Включено", "Enabled")}</span></label>`;
+        return `<span class="dv-toggle"><input type="checkbox" ${attr} ${f.value ? "checked" : ""}></span>`;
       if (f.type === "select")
-        return `<select class="select" ${attr}>${f.options.map((v) => `<option ${v === f.value ? "selected" : ""} value="${esc(v)}">${esc({ ConfigRecord: t("По расписанию", "Scheduled"), ManualRecord: t("Ручная запись", "Manual recording"), ClosedRecord: t("Остановить запись", "Stop recording"), OverWrite: t("Перезаписывать старые", "Overwrite oldest"), StopRecord: t("Остановить запись", "Stop recording"), Never: t("Никогда", "Never") }[v] || v)}</option>`).join("")}</select>`;
-      if (f.type === "schedule") {
-        const parts = /^(\d+) ([\d:]+)-([\d:]+)$/.exec(f.value);
-        return `<div class="dv-schedule-value" data-schedule="${i}"><input class="field" type="number" min="0" max="65535" value="${parts?.[1] || 0}" aria-label="${t("Маска включения", "Enabled mask")}" data-mask><input class="field" type="text" pattern="[0-2][0-9]:[0-5][0-9]:[0-5][0-9]" value="${parts?.[2] || "00:00:00"}" aria-label="${t("Начало", "Start")}" data-start><span>—</span><input class="field" type="text" value="${parts?.[3] || "24:00:00"}" aria-label="${t("Конец", "End")}" data-end></div>`;
-      }
+        return `<select class="select" ${attr}>${f.options.map((v) => `<option data-no-i18n ${v === f.value ? "selected" : ""} value="${esc(v)}">${esc({ ConfigRecord: t("По расписанию", "Scheduled"), ManualRecord: t("Ручная запись", "Manual recording"), ClosedRecord: t("Остановить запись", "Stop recording"), OverWrite: t("Перезаписывать старые", "Overwrite oldest"), StopRecord: t("Остановить запись", "Stop recording"), Never: t("Никогда", "Never") }[v] || v)}</option>`).join("")}</select>`;
       return `<input class="field" ${attr} type="${f.type === "number" ? "number" : "text"}" ${f.type === "number" ? `min="${f.min}" max="${f.max}" step="${f.step}"` : ""} value="${esc(f.value)}">`;
     }
+    function renderConfigFields(fields) {
+      const groups = new Map();
+      const add = (group, html) => {
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push(html);
+      };
+      fields.forEach((f, i) => {
+        if (f.type === "schedule") return;
+        const context = f.context || contextLabel(f);
+        if (f.type === "rectangle") {
+          const mask = Number(f.path.at(-2)) + 1;
+          const edges = [t("Слева", "Left"), t("Сверху", "Top"), t("Справа", "Right"), t("Снизу", "Bottom")];
+          add(t("Маски", "Masks"), `<section class="dv-mask" data-rectangle="${i}"><h4>${t("Маска", "Mask")} ${mask}</h4>
+            <div class="dv-mask-preview" aria-hidden="true"><span></span></div>
+            <div class="dv-mask-edges">${f.value.map((value, edge) =>
+              field(edges[edge] + " (%)", `<input class="field" type="number" min="0" max="100" step="any" required value="${Number((value * 100 / 8192).toFixed(3))}">`)
+            ).join("")}</div></section>`);
+          return;
+        }
+        const label = t(f.label, f.key.replace(/([a-z])([A-Z])/g, "$1 $2"));
+        const heading = f.path.includes("EventHandler") ? t("Действия при движении", "Actions on motion") : context;
+        add(heading, field(label, configInput(f, i), "", f.type === "boolean"));
+      });
+      const schedule = new Map();
+      fields.forEach((f, i) => {
+        if (f.type !== "schedule") return;
+        const index = f.path.indexOf("TimeSection");
+        const day = f.path[index + 1];
+        const [mode, start, end] = f.value.split(/[ -]/);
+        if (!schedule.has(day)) schedule.set(day, []);
+        const toggle = Number(mode) <= 1
+          ? `<label class="dv-schedule-enabled"><input type="checkbox" data-mask ${Number(mode) ? "checked" : ""}>${t("Включён", "Enabled")}</label>`
+          : field(t("Код интервала", "Interval code"), `<input class="field" type="number" min="0" max="65535" data-mask value="${esc(mode)}">`);
+        const time = (caption, key, value) => field(caption, `<input class="field" type="text" required inputmode="text" pattern="[0-2][0-9]:[0-5][0-9]:[0-5][0-9]" data-${key} value="${esc(value)}">`);
+        schedule.get(day).push(`<div class="dv-schedule-value" data-schedule="${i}">${toggle}
+          ${time(t("Начало", "Start"), "start", start)}${time(t("Конец", "End"), "end", end)}</div>`);
+      });
+      const blocks = [...groups].map(([heading, html]) => `<section class="dv-config-block">
+        ${heading ? `<h3>${esc(heading)}</h3>` : ""}<div class="dv-fields">${html.join("")}</div></section>`).join("");
+      return blocks + (schedule.size ? `<section class="dv-config-block"><h3>${t("Расписание", "Schedule")}</h3>
+        ${[...schedule].map(([day, rows], index) => `<details class="dv-schedule-day disclosure" ${index === 0 ? "open" : ""}>
+          <summary>${esc(weekdays[day] || t("Интервалы", "Intervals"))}</summary><div>${rows.join("")}</div></details>`).join("")}</section>` : "");
+    }
+    function readRectangle(box) {
+      return qa("input", box).map(input => Math.round(Number(input.value) * 8192 / 100));
+    }
+    function bindRectangles(content) {
+      qa("[data-rectangle]", content).forEach(box => {
+        const preview = q(".dv-mask-preview", box);
+        const shape = q("span", preview);
+        const draw = () => {
+          const [left, top, right, bottom] = readRectangle(box).map(value => value * 100 / 8192);
+          Object.assign(shape.style, { left: left + "%", top: top + "%",
+            width: Math.max(0, right - left) + "%", height: Math.max(0, bottom - top) + "%" });
+        };
+        let drag;
+        shape.onpointerdown = event => {
+          if (event.button !== 0) return;
+          drag = { x: event.clientX, y: event.clientY, edges: readRectangle(box) };
+          shape.setPointerCapture(event.pointerId);
+        };
+        shape.onpointermove = event => {
+          if (!drag) return;
+          const [left, top, right, bottom] = drag.edges;
+          const dx = Math.max(-left, Math.min(8192 - right, (event.clientX - drag.x) * 8192 / preview.clientWidth));
+          const dy = Math.max(-top, Math.min(8192 - bottom, (event.clientY - drag.y) * 8192 / preview.clientHeight));
+          qa("input", box).forEach((input, i) => { input.value = ((drag.edges[i] + (i % 2 ? dy : dx)) * 100 / 8192).toFixed(3); });
+          draw();
+        };
+        shape.onlostpointercapture = () => { drag = null; };
+        box.addEventListener("input", draw);
+        draw();
+      });
+    }
+    const configRequests = new WeakMap();
     async function readConfig(content, section, channel) {
       const generation = version;
+      const requestId = Symbol();
+      configRequests.set(content, requestId);
+      const current = () => isCurrent(content, generation) && configRequests.get(content) === requestId;
       content.innerHTML = busy();
       try {
         const data = await request("/api/device/config", { section, channel });
-        if (!isCurrent(content, generation)) return;
-        const fields = data.fields || [];
-        content.innerHTML = `<div class="dv-scope-row"><span class="dv-scope">${data.scope === "channel" ? t("Настройки выбранного канала", "Selected channel settings") : data.scope === "interface" ? t("Сетевые интерфейсы устройства", "Device network interfaces") : t("Настройки всего устройства", "Whole-device settings")}</span>${data.channel_count ? field(t("Канал", "Channel"), `<select class="select" data-config-channel>${Array.from({ length: data.channel_count }, (_, i) => `<option value="${i}" ${i === channel ? "selected" : ""}>${t("Канал", "Channel")} ${i + 1}</option>`).join("")}</select>`) : ""}${section === "network" ? '<div class="dv-network-subtabs"><button class="btn btn-sm" data-subsection="dhcp">DHCP</button><button class="btn btn-sm" data-subsection="dns">DNS</button></div>' : ""}</div>${["network", "dhcp", "dns", "digital"].includes(section) ? note(t("Смена сетевых параметров может прервать соединение. После смены IP обновите адрес подключения в разделе «Камеры».", "Network changes may disconnect the device. Update its connection address in Cameras afterward.")) : ""}${section === "maintenance" ? note(t("Автоматическое удаление файлов удаляет старые записи без возможности восстановления. Для включения потребуется подтверждение имени устройства.", "Automatic deletion permanently removes older recordings. Enabling it requires the device name.")) : ""}<form data-config-form><div class="dv-fields">${fields.map((f, i) => field(en ? f.key.replace(/([a-z])([A-Z])/g, "$1 $2") : f.label, configInput(f, i), f.context || contextLabel(f))).join("")}</div><footer class="dv-form-footer"><span>${t("Неизвестные поля доступны только для чтения. Сохраняются только изменения.", "Unknown fields are read-only. Only changes are saved.")}</span><button class="btn btn-primary" type="submit" ${fields.some((f) => f.editable) ? "" : "disabled"}>${svg("check")} ${t("Применить", "Apply changes")}</button></footer></form>`;
+        if (!current()) return;
+        const fields = (data.fields || []).filter(f => f.display !== false &&
+          (section !== "general" || !["OverWrite", "HDDOverWrite"].includes(f.key)));
+        const subpages = ["location", "ntp"].includes(section)
+          ? [["location", t("Дата и время", "Date and time")], ["ntp", "NTP"]]
+          : ["network", "dhcp", "dns"].includes(section)
+            ? [["network", t("Адрес и порты", "Address and ports")], ["dhcp", "DHCP"], ["dns", "DNS"]] : [];
+        const channelPicker = data.channel_count ? field(t("Канал", "Channel"), `<select class="select" data-config-channel>${Array.from({ length: data.channel_count }, (_, i) =>
+          `<option value="${i}" ${i === channel ? "selected" : ""}>${t("Канал", "Channel")} ${i + 1}</option>`).join("")}</select>`) : "";
+        const scope = data.scope === "channel" ? t("Настройки выбранного канала", "Selected channel settings")
+          : data.scope === "interface" ? t("Сетевые интерфейсы устройства", "Device network interfaces")
+            : t("Настройки всего устройства", "Whole-device settings");
+        const networkChange = ["network", "dhcp", "dns", "digital"].includes(section);
+        content.innerHTML = `
+          ${subpages.length ? `<div class="dv-network-subtabs">${subpages.map(([id, name]) => `<button type="button" class="btn btn-sm" data-subsection="${id}" aria-pressed="${id === section}">${esc(name)}</button>`).join("")}</div>` : ""}
+          ${section !== "storage_policy" ? `<div class="dv-scope-row"><span class="dv-scope">${scope}</span>${channelPicker}</div>` : ""}
+          ${networkChange ? note(t("Изменение сетевых параметров может прервать подключение.", "Changing network settings may interrupt connectivity.")) : ""}
+          ${section === "maintenance" ? note(t("Автоматическое удаление удаляет старые записи без возможности восстановления.", "Automatic deletion permanently removes older recordings.")) : ""}
+          <form data-config-form>
+            ${fields.length ? renderConfigFields(fields) : empty(t("Устройство не предоставило редактируемых параметров.", "The device reported no editable settings."))}
+            ${fields.some(f => f.editable) ? `<footer class="dv-form-footer"><button class="btn btn-primary" type="submit">${svg("check")} ${t("Применить", "Apply changes")}</button></footer>` : ""}
+          </form>`;
+        bindRectangles(content);
+        if (section === "location") clockSyncControl(content, () => readConfig(content, section, channel));
         q("[data-config-channel]", content)?.addEventListener("change", (e) =>
           readConfig(content, section, Number(e.target.value)),
         );
-        qa("[data-subsection]", content).forEach(
-          (b) =>
-            (b.onclick = () =>
-              readConfig(content, b.dataset.subsection, channel)),
-        );
-        q("[data-config-form]", content).onsubmit = async (e) => {
+        qa("[data-subsection]", content).forEach((b)=>{
+          b.setAttribute("aria-pressed",String(b.dataset.subsection===section));
+          b.onclick=()=>readConfig(content,b.dataset.subsection,channel);
+        });
+        const form = q("[data-config-form]", content);
+        form.addEventListener("invalid", event => {
+          const day = event.target.closest(".dv-schedule-day");
+          if (day) day.open = true;
+        }, true);
+        form.onsubmit = async (e) => {
           e.preventDefault();
           const changes = [];
           fields.forEach((f, i) => {
             if (!f.editable) return;
             const input = q(`[data-field="${i}"]`, content),
-              schedule = q(`[data-schedule="${i}"]`, content);
+              schedule = q(`[data-schedule="${i}"]`, content), rectangle = q(`[data-rectangle="${i}"]`, content);
             let value;
-            if (schedule)
-              value = `${q("[data-mask]", schedule).value} ${q("[data-start]", schedule).value}-${q("[data-end]", schedule).value}`;
+            if (schedule) {
+              const mode = q("[data-mask]", schedule);
+              const code = mode.type === "checkbox" ? Number(mode.checked) : mode.value;
+              value = `${code} ${q("[data-start]", schedule).value}-${q("[data-end]", schedule).value}`;
+            } else if (rectangle) value = readRectangle(rectangle);
             else if (f.type === "boolean") value = input.checked;
             else if (f.type === "number") value = Number(input.value);
             else value = input.value;
@@ -466,6 +712,7 @@
             ))
           )
             return;
+          if (!current()) return;
           const button = q('button[type="submit"]', content);
           button.disabled = true;
           try {
@@ -484,7 +731,7 @@
               : onSuccess)(
               result.message || t("Настройки отправлены", "Settings sent"),
             );
-            if (isCurrent(content, generation))
+            if (current())
               readConfig(content, section, channel);
           } catch (error) {
             fail(error);
@@ -492,9 +739,10 @@
           }
         };
       } catch (e) {
-        if (isCurrent(content, generation))
+        if (current()) {
           content.innerHTML = empty(e.message);
-        fail(e);
+          fail(e);
+        }
       }
     }
     async function readStorage(content) {
@@ -562,7 +810,7 @@
         if (!isCurrent(content, generation)) return;
         const users = data.users || [],
           groups = data.groups || [];
-        content.innerHTML = `${note(t("Это учётные записи самого оборудования. После смены пароля текущего подключения обновите его в разделе «Камеры».", "These accounts belong to the hardware. After changing its connection account password, update Cameras."))}<div class="dv-users-table">${users.map((u) => `<div><b>${esc(u.Name || u.Username)}</b><span>${esc(u.Group || u.UserLevel || "—")}</span><small>${u.Reserved ? t("Зарезервирован", "Reserved") : ""}</small></div>`).join("")}</div><form data-user-form><div class="dv-fields">${field(t("Действие", "Action"), `<select class="select" name="action"><option value="create">${t("Создать", "Create")}</option><option value="update">${t("Изменить группу", "Change group")}</option><option value="password">${t("Изменить пароль", "Change password")}</option><option value="delete">${t("Удалить", "Delete")}</option></select>`)}${field(t("Логин устройства", "Device login"), '<input class="field" name="username" autocomplete="off" required maxlength="32">')}${field(t("Группа / роль", "Group / role"), `<select class="select" name="group">${groups.map((g) => `<option value="${esc(g.Name)}">${esc(g.Name)}</option>`).join("")}</select>`)}${field(t("Новый пароль", "New password"), '<input class="field" type="password" name="password" autocomplete="new-password">')}${data.protocol === "dvrip" ? field(t("Прежний пароль (для смены)", "Old password (when changing)"), '<input class="field" type="password" name="old_password" autocomplete="off">') : ""}${field(t("Комментарий", "Comment"), '<input class="field" name="comment" maxlength="100">')}</div><footer class="dv-form-footer"><span>${t("Изменение применяется к выбранному устройству.", "Changes apply to this device.")}</span><button class="btn btn-primary" type="submit">${t("Выполнить", "Apply")}</button></footer></form>`;
+        content.innerHTML = `${note(t("Это учётные записи самого оборудования. После смены пароля текущего подключения обновите его в разделе «Камеры».", "These accounts belong to the hardware. After changing its connection account password, update Cameras."))}<div class="dv-users-table">${users.map((u) => `<div><b data-no-i18n>${esc(u.Name || u.Username)}</b><span data-no-i18n>${esc(u.Group || u.UserLevel || "—")}</span><small>${u.Reserved ? t("Зарезервирован", "Reserved") : ""}</small></div>`).join("")}</div><form data-user-form><div class="dv-fields">${field(t("Действие", "Action"), `<select class="select" name="action"><option value="create">${t("Создать", "Create")}</option><option value="update">${t("Изменить группу", "Change group")}</option><option value="password">${t("Изменить пароль", "Change password")}</option><option value="delete">${t("Удалить", "Delete")}</option></select>`)}${field(t("Логин устройства", "Device login"), '<input class="field" name="username" autocomplete="off" required maxlength="32">')}${field(t("Группа / роль", "Group / role"), `<select class="select" name="group">${groups.map((g) => `<option data-no-i18n value="${esc(g.Name)}">${esc(g.Name)}</option>`).join("")}</select>`)}${field(t("Новый пароль", "New password"), '<input class="field" type="password" name="password" autocomplete="new-password">')}${data.protocol === "dvrip" ? field(t("Прежний пароль (для смены)", "Old password (when changing)"), '<input class="field" type="password" name="old_password" autocomplete="off">') : ""}${field(t("Комментарий", "Comment"), '<input class="field" name="comment" maxlength="100">')}</div><footer class="dv-form-footer"><span>${t("Изменение применяется к выбранному устройству.", "Changes apply to this device.")}</span><button class="btn btn-primary" type="submit">${t("Выполнить", "Apply")}</button></footer></form>`;
         q("[data-user-form]", content).onsubmit = async (e) => {
           e.preventDefault();
           const form = e.currentTarget,
@@ -653,11 +901,12 @@
               } else body[k] = Number(v);
             });
             try {
-              await request("/api/device/" + kind, {
+              const result = await request("/api/device/" + kind, {
                 profile_token: profile,
                 settings: body,
               });
-              onSuccess(t("Настройки применены", "Settings applied"));
+              if (result.saved === false) onError(result.message);
+              else onSuccess(result.message || t("Настройки применены", "Settings applied"));
               read();
             } catch (error) {
               fail(error);
@@ -667,6 +916,37 @@
           if (isCurrent(content, generation)) box.innerHTML = empty(e.message);
           fail(e);
         }
+      }
+    }
+    async function readONVIFTime(content) {
+      const generation = version;
+      content.innerHTML = busy();
+      try {
+        const data = await request("/api/device/onvif/ntp");
+        if (!isCurrent(content, generation)) return;
+        content.innerHTML = note(t("Изменение синхронизации влияет на временную шкалу архива. Порт и интервал NTP не входят в стандарт ONVIF и здесь не изменяются.", "Synchronization changes affect archive timestamps. NTP port and interval are outside this ONVIF operation and are preserved.")) +
+          `<form data-onvif-ntp><div class="dv-fields">${field(t("Синхронизация NTP", "NTP synchronization"), `<span class="dv-toggle"><input type="checkbox" name="enabled" ${data.enabled === true ? "checked" : ""} ${data.mode_writable ? "" : "disabled"}><span>${data.enabled === null ? t("Режим не подтверждён", "Mode not reported") : t("Использовать NTP", "Use NTP")}</span></span>`)}${field(t("Серверы из DHCP", "Servers from DHCP"), `<span class="dv-toggle"><input type="checkbox" name="from_dhcp" ${data.from_dhcp ? "checked" : ""} ${data.writable ? "" : "disabled"}><span>DHCP</span></span>`)}${field(t("NTP-серверы", "NTP servers"), `<textarea class="field" name="servers" rows="4" spellcheck="false" data-no-i18n ${data.writable ? "" : "readonly"}>${esc((data.servers || []).join("\n"))}</textarea>`, t("IP-адрес или DNS-имя, каждый сервер с новой строки", "IP address or DNS name, one server per line"))}</div>${data.dhcp_servers?.length ? `<p class="dv-muted">${t("Получено из DHCP", "Received from DHCP")}: <span data-no-i18n>${esc(data.dhcp_servers.join(", "))}</span></p>` : ""}<footer class="dv-form-footer"><span>${data.writable ? `${t("Максимум серверов", "Maximum servers")}: ${data.max_servers}` : t("Устройство не подтвердило редактирование NTP. Доступно только чтение.", "The device did not confirm NTP editing. Read only.")}</span><button type="submit" class="btn btn-primary" ${data.writable ? "" : "disabled"}>${t("Применить", "Apply changes")}</button></footer></form>`;
+        clockSyncControl(content, () => readONVIFTime(content));
+        const form = q("[data-onvif-ntp]", content);
+        form.onsubmit = async (event) => {
+          event.preventDefault();
+          const settings = {}, f = form.elements;
+          if (f.from_dhcp.checked !== data.from_dhcp) settings.from_dhcp = f.from_dhcp.checked;
+          const servers = f.servers.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+          if (JSON.stringify(servers) !== JSON.stringify(data.servers)) settings.servers = servers;
+          if (data.mode_writable && f.enabled.checked !== data.enabled) settings.enabled = f.enabled.checked;
+          if (!Object.keys(settings).length) { onSuccess(t("Нет изменений", "No changes")); return; }
+          if (!(await confirmAction(t("Изменить синхронизацию времени устройства? Это может повлиять на временную шкалу архива.", "Change device time synchronization? This may affect archive timestamps.")))) return;
+          const submit = q('[type="submit"]', form); submit.disabled = true;
+          try {
+            const result = await request("/api/device/onvif/ntp", {settings, revision:data.revision, confirm:true});
+            (result.saved === false ? onError : onSuccess)(result.message);
+            if (isCurrent(content, generation)) readONVIFTime(content);
+          } catch (error) { submit.disabled = false; fail(error); }
+        };
+      } catch (error) {
+        if (isCurrent(content, generation)) content.innerHTML = empty(error.message);
+        fail(error);
       }
     }
     async function readONVIFNetwork(content) {
@@ -683,7 +963,7 @@
               "Network changes may disconnect the camera. MAC is read-only.",
             ),
           ) +
-          `<form data-onvif-network><div class="dv-fields">${field(t("Интерфейс", "Interface"), `<select class="select" name="token">${interfaces.map((i) => `<option value="${esc(i.token)}">${esc(i.Info?.Name || i.token)} · ${esc(i.Info?.HwAddress || "—")}</option>`).join("")}</select>`)}${field("DHCP", '<label class="dv-toggle"><input type="checkbox" name="dhcp" checked><span>DHCP</span></label>')}${field("IPv4", '<input class="field" name="address" placeholder="192.0.2.10">')}${field(t("Префикс маски", "Network prefix"), '<input class="field" type="number" name="prefix" min="1" max="32" value="24">')}${field(t("Шлюз", "Gateway"), '<input class="field" name="gateway">')}${field("DNS 1", '<input class="field" name="dns1">')}${field("DNS 2", '<input class="field" name="dns2">')}</div><footer class="dv-form-footer"><span>${t("Текущие адреса", "Current addresses")}: ${esc(JSON.stringify(interfaces.map((i) => i.IPv4?.Config)))}</span><button class="btn btn-primary" type="submit">${t("Применить сеть", "Apply network")}</button></footer></form>`;
+          `<form data-onvif-network><div class="dv-fields">${field(t("Интерфейс", "Interface"), `<select class="select" name="token">${interfaces.map((i) => `<option value="${esc(i.token)}">${esc(i.Info?.Name || i.token)} · ${esc(i.Info?.HwAddress || "—")}</option>`).join("")}</select>`)}${field("DHCP", '<span class="dv-toggle"><input type="checkbox" name="dhcp" checked><span>DHCP</span></span>')}${field("IPv4", '<input class="field" name="address" placeholder="192.0.2.10">')}${field(t("Префикс маски", "Network prefix"), '<input class="field" type="number" name="prefix" min="1" max="32" value="24">')}${field(t("Шлюз", "Gateway"), '<input class="field" name="gateway">')}${field("DNS 1", '<input class="field" name="dns1">')}${field("DNS 2", '<input class="field" name="dns2">')}</div><footer class="dv-form-footer"><span>${t("Текущие адреса", "Current addresses")}: ${esc(JSON.stringify(interfaces.map((i) => i.IPv4?.Config)))}</span><button class="btn btn-primary" type="submit">${t("Применить сеть", "Apply network")}</button></footer></form>`;
         const form = q("[data-onvif-network]", content);
         const populate = () => {
           const item = interfaces.find(
@@ -728,7 +1008,7 @@
               confirm: true,
               device_name: selected.recorder_name || selected.name,
             });
-            onSuccess(result.message);
+            (result.saved === false ? onError : onSuccess)(result.message);
           } catch (error) {
             fail(error);
           }
@@ -748,20 +1028,20 @@
         caps: cap,
       });
     }
-    const escapeClose = (e) => {
-      if (e.key === "Escape" && dialog) close();
-    };
-    document.addEventListener("keydown", escapeClose);
-    board();
+    if (!inline) board();
+    if (options.selectedId) {
+      const initial = devices.find(c => c.id === options.selectedId || c.recorder_id === options.selectedId);
+      if (initial) open(initial);
+    }
     return () => {
       disposed = true;
-      close();
-      document.removeEventListener("keydown", escapeClose);
+      close(false);
+      focusScope.dispose();
     };
   }
   function mountPTZ(root, camera, options = {}) {
     const en = document.documentElement.lang.startsWith("en"),
-      t = (ru, eng) => (en ? eng : ru);
+      t = (ru, eng) => window.vwsTranslate?.(ru) || (en ? eng : ru);
     const controller = new AbortController();
     let disposed = false,
       moving = false,
@@ -1003,5 +1283,6 @@
     ColorSaturation: "Насыщенность",
     Sharpness: "Резкость",
   };
-  window.VWSDevices = { mount, mountPTZ };
+  if(typeof module==="object" && module.exports)module.exports={createDialogFocus};
+  else window.VWSDevices = { mount, mountPTZ };
 })();

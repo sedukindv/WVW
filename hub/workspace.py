@@ -12,6 +12,7 @@ import uuid
 
 from flask import Blueprint, abort, jsonify, request
 
+from .structure import recorder_channel_index
 from . import access
 from .catalog import recorder_channels, check_status
 from .core import body, ids, text, validate_device, public_device, public_user, public_settings, connection_signature
@@ -30,7 +31,7 @@ def icon_name(value, default="layers-3"):
     return value
 
 
-def commit_catalog(rt, cameras, devices, spaces, users=None):
+def commit_catalog(rt, cameras, devices, spaces, users=None, images=None):
     cameras, devices = physical_catalog(cameras, devices, rt.store.connection_key)
     spaces = normalize_spaces(spaces, cameras)
     values = {"devices.json": cameras, "recorders.json": devices, "groups.json": spaces}
@@ -40,8 +41,12 @@ def commit_catalog(rt, cameras, devices, spaces, users=None):
         for user in users:
             user["grants"]={kind:{key:level for key,level in scope.items() if key in known[kind]} for kind,scope in access.grants(user).items()}
         values["users.json"] = [access.normalize_user(u) for u in users]
-    rt.store.transaction({name: json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
-                          for name, value in values.items()})
+    payload={name: json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8") for name,value in values.items()}
+    if images:
+        from .images import validate_asset
+        for name,raw in images.items():
+            validate_asset(name,raw);payload["images/"+name]=raw
+    rt.store.transaction(payload)
 
 
 def source_public(rt, camera, user, spaces=None):
@@ -54,6 +59,10 @@ def source_public(rt, camera, user, spaces=None):
     parents = index["parents"]
     item["recorder_name"] = parents.get(camera.get("recorder_id"), {}).get("name", camera.get("ip", ""))
     item["device_kind"] = parents.get(camera.get("recorder_id"),{}).get("kind","recorder" if camera.get("protocol")=="dvrip" else "camera")
+    if item.get("channel") is None:
+        number = recorder_channel_index(camera)
+        if number is not None:
+            item["channel"] = number
     memberships = index["memberships"].get(camera["id"],[])
     item["group_ids"] = [g["id"] for g in memberships]
     item["group_names"] = [g["name"] for g in memberships]
@@ -74,6 +83,9 @@ def spaces_public(rt, user):
             if not scope and m.get("zone_id") not in zone_ids:
                 continue
             camera = cameras.get(m.get("channel_id"))
+            parent = next((p for p in rt.store.get_recorders() if p["id"] == (camera or {}).get("recorder_id")), {})
+            if camera and (camera.get("is_hidden") or not camera.get("enabled", True) or parent.get("aurora", {}).get("hidden") or not parent.get("aurora", {}).get("enabled", True)):
+                continue
             if camera and not access.source_level(user, camera, [space]):
                 continue
             member = dict(m)
@@ -173,7 +185,7 @@ def register_workspace(app, rt):
     @bp.post("/api/inventory/test")
     def test_connection():
         _,camera=connection_draft(body())
-        from .media import dvr_connect,build_rtsp_live_url
+        from .media import dvr_connect
         began=time.monotonic()
         try:
             if camera["protocol"]=="dvrip":
@@ -183,7 +195,19 @@ def register_workspace(app, rt):
             else:
                 ffmpeg=shutil.which("ffmpeg")
                 if not ffmpeg:return jsonify(ok=False,error="FFmpeg не установлен"),503
-                result=subprocess.run([ffmpeg,"-hide_banner","-loglevel","error","-rtsp_transport","tcp","-i",build_rtsp_live_url(camera),"-frames:v","1","-an","-f","null","-"],capture_output=True,timeout=15)
+                media_service=app.extensions.get("vwshub_media")
+                if media_service is None:
+                    return jsonify(ok=False,error="Медиа-служба Live не инициализирована"),503
+                # Test with a one-off private path. FFmpeg receives only loopback;
+                # recorder credentials are kept inside the MediaMTX Control API.
+                namespace="probe-"+uuid.uuid4().hex[:12]
+                local_input=media_service.live.input_url(camera,"main",namespace=namespace)
+                try:
+                    result=subprocess.run([ffmpeg,"-hide_banner","-loglevel","error","-rtsp_transport","tcp","-i",local_input,"-frames:v","1","-an","-f","null","-"],capture_output=True,timeout=15)
+                finally:
+                    source_manager=media_service.live.source_manager
+                    if source_manager is not None and hasattr(source_manager,"remove_source"):
+                        source_manager.remove_source(camera,"main",namespace=namespace)
                 ok=result.returncode==0
             rt.hardware.record("connection.test",camera,success=ok,duration_ms=round((time.monotonic()-began)*1000))
             return jsonify(ok=ok,**({} if ok else {"error":"Камера не передала видеокадр"}))

@@ -1,0 +1,758 @@
+[
+  {
+    "path": "BUILD_INFO.json",
+    "sha256": "58470bc0eac790bcfb1d8ba79e70569cb432d7f1c8fadc5338a759df4750fbb8"
+  },
+  {
+    "path": "INSTALL_RU.md",
+    "sha256": "23b5baec6b6bf32490d7dfe38898a072d929f0dda79bc106005684cfbfefef4a"
+  },
+  {
+    "path": "THIRD_PARTY_NOTICES.txt",
+    "sha256": "3e127b197020256326098fe23ecc5131dec500d9594a6fbf47fe1c51003a18a2"
+  },
+  {
+    "path": "app.py",
+    "sha256": "662db52a6cb83e2f82553009538432801164be0f2772f8c56da60dce150c1455"
+  },
+  {
+    "path": "deploy/apply-live-hotfix.sh",
+    "sha256": "138d8fda9e076fb8fa9ad30406e60ea3b3798f9f9a285b8f7d09ea9d351b222d"
+  },
+  {
+    "path": "deploy/install-linux.sh",
+    "sha256": "4d555fc53089a6216f1178a747cbace8c87f25b27146a3b2319c135351730f14"
+  },
+  {
+    "path": "deploy/install-lxc.sh",
+    "sha256": "6358feaed60bd51aa3c001f09a11650c36140ceb9829329ee0a60a64628083c2"
+  },
+  {
+    "path": "deploy/install-windows.ps1",
+    "sha256": "b4b8331267bb00a7b209de5a09871f6521a387cab36b7aa9826c7c1326c01434"
+  },
+  {
+    "path": "deploy/vwshub-mediamtx.service.in",
+    "sha256": "d74f89e7bf58ef978eada9f50c6e59e103ce4b9dee7cce343777eab9a99cf9bb"
+  },
+  {
+    "path": "deploy/vwshub-mediamtx.yml.in",
+    "sha256": "bfc31c989256caee79af1bfc5de652a5d88bd78d35d9dd45183ae51105fdbdb6"
+  },
+  {
+    "path": "hub/__init__.py",
+    "sha256": "6d381e6a04d0a458bcae6db17b924cd2c7cf840e550b81ecaca5209efe70f727"
+  },
+  {
+    "path": "hub/access.py",
+    "sha256": "12553fc8c9a7449e4698944f37298c76b36598fe4a51def00406ba47ed8f840a"
+  },
+  {
+    "path": "hub/appearance.py",
+    "sha256": "8e722411a7911e998882ab49bd09354a47bbb525ac09218243306a840ae53891"
+  },
+  {
+    "path": "hub/aurora_api.py",
+    "sha256": "2a4b22056d0ba8cb60ca3e766f29f5571ae7e002dc525f6717b132552de7d584"
+  },
+  {
+    "path": "hub/aurora_backup.py",
+    "sha256": "b3630470137d4c00f5a1f9203742b79b309e7e691d1d97134a89cdab3781987e"
+  },
+  {
+    "path": "hub/aurora_catalog.py",
+    "sha256": "39e5ee802a2606ceb038db4c8ac7c97e3fca57f44a6ad426bbed85967bb1a943"
+  },
+  {
+    "path": "hub/aurora_migration.py",
+    "sha256": "356f4f72ac183120c60ca20b411b9145f1d20407b290e0e6674a2de6d8a2b02e"
+  },
+  {
+    "path": "hub/aurora_settings.py",
+    "sha256": "ef3ed8777b86b480fad59b7ae15501c348f82b86fa4099cc95f468dafc962b2d"
+  },
+  {
+    "path": "hub/aurora_system.py",
+    "sha256": "4405fb73d6e8a51eaea7fb8c43ec1f149d8b24011679a90b36ee46f6c90c3254"
+  },
+  {
+    "path": "hub/backup.py",
+    "sha256": "20c12271c7356af28652debd77c473a8efa658ff06222fe8df61e7008873f9b7"
+  },
+  {
+    "path": "hub/catalog.py",
+    "sha256": "2a6299b456b1e5875a4cbffc6d67775f7ed0e94f7f32222325aca3817f63a419"
+  },
+  {
+    "path": "hub/core.py",
+    "sha256": "4f4ef344f876fa7f5bd9933a3f7eba2332faab89cfabcca55683a5dbad5b991a"
+  },
+  {
+    "path": "hub/devices.py",
+    "sha256": "a278bf64a23db9518151c18911d59ed1e416ade86e8c8c0f81b9699c178fdf1d"
+  },
+  {
+    "path": "hub/diagnostics.py",
+    "sha256": "805650a74f679b2f7d38db4cd4a769da4274900a6caa9c96b1487bf8de883cd1"
+  },
+  {
+    "path": "hub/events.py",
+    "sha256": "ea83c97d98c1b3af7ec841619726baad5811f5024de82fad9dc0428cc5165c76"
+  },
+  {
+    "path": "hub/failures.py",
+    "sha256": "0e80a2af9179cd880b8a28e643f82e2824c0ecd73352ed6657b232511c476273"
+  },
+  {
+    "path": "hub/images.py",
+    "sha256": "c8a62681edd2c2f97c51d16e79d50823ca3aa77e8880f6733ed63a378243bbcc"
+  },
+  {
+    "path": "hub/journal.py",
+    "sha256": "0a7dfc9581ed3e75b08978c2bd187e978f8d8ffc6f147b0c2611d6b13f99f815"
+  },
+  {
+    "path": "hub/live_mtx.py",
+    "sha256": "6e8198bddecfbffaf1e19375d428eed53721abaf35b3da458262a615dac0873c"
+  },
+  {
+    "path": "hub/local_archive.py",
+    "sha256": "571216e10efcf2bc8da5818c6ae0b8d9e1c522078d26cdc45730b8ea05d041c9"
+  },
+  {
+    "path": "hub/localization.py",
+    "sha256": "c278dfb9dc0ca9b613aa7bd363d86f237fb68b1b7d21459f18dc4c7b50d9c5bc"
+  },
+  {
+    "path": "hub/media.py",
+    "sha256": "e47476730b84e6078d48f017fb1a1e9512a49929ba2d5865b88140eab6c2eec5"
+  },
+  {
+    "path": "hub/passwords.py",
+    "sha256": "cac9695e544389d6583fe25d2f164516e38133b5b599196606d09ba45934e6b0"
+  },
+  {
+    "path": "hub/proxy.py",
+    "sha256": "3a9dae0930cfd351102fa3fec0d41c887be35899bdeedce82e812262eadaf828"
+  },
+  {
+    "path": "hub/recording.py",
+    "sha256": "89fef15799eb9ad2be8bd375679feb47d70e4d92bbef4a3fc857d4b3a494365e"
+  },
+  {
+    "path": "hub/resources.py",
+    "sha256": "919b4936ee93e82629f918558d6a5a1b6fc484286306f84eb329995d84ccc653"
+  },
+  {
+    "path": "hub/schema.py",
+    "sha256": "5c6c572b9039509fec52e7a25ca3c974b5fc276353971e57785e4ef9fe00d4b3"
+  },
+  {
+    "path": "hub/store.py",
+    "sha256": "49bd393d4796fd21f9b21a149412f75af7093fcbd0ef6e231829261de9371132"
+  },
+  {
+    "path": "hub/structure.py",
+    "sha256": "ac2730784a2dd66542fbed6aa0f61e708a83a28ef2d61b5707ca551520d7bea2"
+  },
+  {
+    "path": "hub/transfers.py",
+    "sha256": "ab36071dc660974ec64f84de0245148dd63ffdf5c10b882aa81dff616c3efb11"
+  },
+  {
+    "path": "hub/wall_layouts.py",
+    "sha256": "d4f8516bb27e4cf92fbee73b4a32d94a867ba118c63f553672ada27b6dbda0cc"
+  },
+  {
+    "path": "hub/workspace.py",
+    "sha256": "4ba648847a526e81bb48b28e4e07964288a561a14ceb49c60a9533b292bd2851"
+  },
+  {
+    "path": "install-linux.sh",
+    "sha256": "bd336c38e3a0ec7c25e15fdc8342cf3a0b7a0273d2709ff88ee2f8c906bee5b7"
+  },
+  {
+    "path": "install-windows.ps1",
+    "sha256": "0de14ad211779fc454f3e7fcd190cb894d7605ddf285c6da8e26cdd54fceee13"
+  },
+  {
+    "path": "requirements.txt",
+    "sha256": "13381cf11547d8705a466b06fc47b30eeb6b01045882d58038c2078c86d7fcb5"
+  },
+  {
+    "path": "scripts/build-hevc-assets.cjs",
+    "sha256": "3468d5eebb8a85cfc55e6c90b5c0231a5f364a0dbf9b09294b4f91bc40858283"
+  },
+  {
+    "path": "scripts/build-hevc-assets.sh",
+    "sha256": "2e9479f28272d9317edf27692dd3205300d0963e30359df8de02b373d93e667a"
+  },
+  {
+    "path": "scripts/check-hevc-assets.cjs",
+    "sha256": "9f70b44b7258ddb670495601220e353c2e107d53aee3cbffdd48f7d1ba8c650a"
+  },
+  {
+    "path": "scripts/hevc/entry.js",
+    "sha256": "4d79a84caf3e8a985c944cf64b007df7d502abc14feb980fdb2c856558ad64d3"
+  },
+  {
+    "path": "scripts/hevc/package-lock.json",
+    "sha256": "0c95894fdcfebb7af4f24e6b9d79bd5c915de528a8bbc24eb5caf960f2572e93"
+  },
+  {
+    "path": "scripts/hevc/package.json",
+    "sha256": "7edb7443071a13f7942774e4bfc03f3dd3684bba40b89a8e90dfa21c1c7cf295"
+  },
+  {
+    "path": "scripts/https/install.sh",
+    "sha256": "e13985ad34e290eb424f785bc8e43951170c71091777dc8461a9c41f29f31066"
+  },
+  {
+    "path": "scripts/https/vwshub-https.py",
+    "sha256": "9a3c05b9880230383fb155fef96486925e4899f638b9f8c1b4344cc101b54b85"
+  },
+  {
+    "path": "scripts/https/windows/install-vwshub-ca.ps1",
+    "sha256": "48629d426f82a7c3e9b84ee5bcba859f0d0d8fda3b1cc3feedd2b0fd4842748c"
+  },
+  {
+    "path": "scripts/migrate-aurora.py",
+    "sha256": "8a49fe8b3998446c9a2c8ebc8035fb5eb64018688531b348d59f95bc7ee28b13"
+  },
+  {
+    "path": "static/admin-tools.js",
+    "sha256": "761459083b6b86dddaf3db1f13f1fc893a09b1323fd9dddbc16197806114fe90"
+  },
+  {
+    "path": "static/app.css",
+    "sha256": "f169ab2c0ac938168098a90a78e4a6300d6e03177eacd6bfc29f0c172e14db4b"
+  },
+  {
+    "path": "static/app.js",
+    "sha256": "0f4ea18c6381c2c15cebd8a3b8130a3e06cd465e873c3b5f9f25876fa22c5faf"
+  },
+  {
+    "path": "static/archive-core.js",
+    "sha256": "f7762709262327f37c7e1bd0ce65589ed8cdf8e4030296cfa713477aaf510a11"
+  },
+  {
+    "path": "static/archive-workspace.css",
+    "sha256": "a5c442a899a3746f26f4d27deae0367a5601667b70d55838646a58c8f1534443"
+  },
+  {
+    "path": "static/archive-workspace.js",
+    "sha256": "bb1a1fcb059b27ba8d029b17aa9d593ee8d18f1c113da4631824b0b3bfbac847"
+  },
+  {
+    "path": "static/auth.js",
+    "sha256": "ba4fb4c12ba66064ecac150f344adb69e90d066055b0c650198485876f8276b4"
+  },
+  {
+    "path": "static/brand/favicon.png",
+    "sha256": "ccc699cecb363c4ae9ef4b5a96235c61fdb142edbfaab768ffb16c5b794e63b9"
+  },
+  {
+    "path": "static/brand/logo.png",
+    "sha256": "481c3a6b3496d207e4a71852c703f38cdae7db54134e4dbb03be1c93794f9943"
+  },
+  {
+    "path": "static/brand/wvw-favicon.svg",
+    "sha256": "d22d518fe2d7950bf9c995115b569fa9e8714c533f62419962cd1e85a56429b2"
+  },
+  {
+    "path": "static/brand/wvw-logo.svg",
+    "sha256": "d22d518fe2d7950bf9c995115b569fa9e8714c533f62419962cd1e85a56429b2"
+  },
+  {
+    "path": "static/brand/wvw-mark.svg",
+    "sha256": "b815ec318d25e2122e3e9e3303bcd864a602aa8716c72b4d44460d6182a50359"
+  },
+  {
+    "path": "static/devices.css",
+    "sha256": "82f85d8f8d342a375e83ece20e94e63c3a74125f608f1371de8147fb22806d50"
+  },
+  {
+    "path": "static/devices.js",
+    "sha256": "0de9412423fe9553f8b7380750ba7ebae2b2fde4e089049a885b867b6732d8e7"
+  },
+  {
+    "path": "static/hls.min.js",
+    "sha256": "a12e7ee1cd64a69dcdb314157e45dafcba705bfb0b1440b7935cb265d374423e"
+  },
+  {
+    "path": "static/i18n.js",
+    "sha256": "ee6f2737d259b2ba0a742d112c2faf4999b31b478ec4adb04589a0468050e49e"
+  },
+  {
+    "path": "static/icons.js",
+    "sha256": "1aae922d1336c5d49430dc48dbed14d045c269fe0df4b8b45b82f19191f384e4"
+  },
+  {
+    "path": "static/infrastructure.css",
+    "sha256": "f808f7810bc94785e861a8292b40ceffcfab3f1da583318c941f7c752c91f98f"
+  },
+  {
+    "path": "static/infrastructure.js",
+    "sha256": "a4eb2f69faab1045caaaa46a46f7141e072930e7e27694c727ace0908f5b218b"
+  },
+  {
+    "path": "static/live.css",
+    "sha256": "4edab51971cbde79d7ce839ed014a787c4b1e4415d6acf9c141fac9a04828250"
+  },
+  {
+    "path": "static/live.js",
+    "sha256": "7291993d58b526330c0af05ffc1304670b1fbf3dc2de4da066b07f49a14490a0"
+  },
+  {
+    "path": "static/locales/ar.json",
+    "sha256": "5f24edd6883067c61969e7efb93979ccd8e4420aa720ccab63bc90631ffe8ba1"
+  },
+  {
+    "path": "static/locales/be.json",
+    "sha256": "9197ac5d37377b920e40a3984b8ddef6fce687c01c2aa352bece83db86411d25"
+  },
+  {
+    "path": "static/locales/bn.json",
+    "sha256": "7d8ff956eb57ce45381c49db1fb1174ba262417b39a7d424ecc1260d5bcfeede"
+  },
+  {
+    "path": "static/locales/cs.json",
+    "sha256": "e6f1138e8c2d3afe5fdb4c018d3cb5b5808371c58482b7428993f814dc85ae6e"
+  },
+  {
+    "path": "static/locales/da.json",
+    "sha256": "5bb04e80bc1dda1006ea2e2d3ef29fd58ce91db01fa2a87eb70062445f3f30d0"
+  },
+  {
+    "path": "static/locales/de.json",
+    "sha256": "3b7a398a9edb3c1d3ddc782aa9f6295d5104e3cb4ddf4b6a074aec0f9302b73f"
+  },
+  {
+    "path": "static/locales/en.json",
+    "sha256": "8b09d1a0ff64c40b88a947b39998ccddf5f1f217ba406b74487d20788d8d8d0a"
+  },
+  {
+    "path": "static/locales/es.json",
+    "sha256": "b68f5e42ef1e0f1b544323eddc1428747dc1ee51fa7946107a6fd90f7b041858"
+  },
+  {
+    "path": "static/locales/fa.json",
+    "sha256": "475bafd91b435912a0d5934d9495b1e261da07a91a79bc9df9acad5e6971c8b0"
+  },
+  {
+    "path": "static/locales/fi.json",
+    "sha256": "79eb06930fcdb4f73ba7a4dfcbc59ce54c12e9758c8edb3a5e33293d8e7191a1"
+  },
+  {
+    "path": "static/locales/fr.json",
+    "sha256": "9efb7343660b9cb19e3e438bde2eddbeef8ddf4868c3eded6cc5cb2f1f5a6d00"
+  },
+  {
+    "path": "static/locales/hi.json",
+    "sha256": "e67afd4eb84842d8dcad54f086c8dee46a1875ea6ef3dcf57c7cf6c1b441aa8a"
+  },
+  {
+    "path": "static/locales/hu.json",
+    "sha256": "0dd5afb5360103b1c5e780e075f5baaa3b55ec5ce0eb06f34d905d409c54a3bf"
+  },
+  {
+    "path": "static/locales/id.json",
+    "sha256": "7e3faeb117adb64f2aaed47ad3d71523817a63b97f8a0cefe7999893e73747da"
+  },
+  {
+    "path": "static/locales/it.json",
+    "sha256": "f5c7acaa49b2665af48fbf5e4f05360fcf639be6e6b105272386ea13a091bfd6"
+  },
+  {
+    "path": "static/locales/ja.json",
+    "sha256": "71c1a9745ce4245fa0860eefc4076a4fe3c140ed98b8e8da18efad4b9bcd2b66"
+  },
+  {
+    "path": "static/locales/ko.json",
+    "sha256": "e84dcf67e24c583256583999492051dead9fa02f9643e6bd7322b978bfc6ffbb"
+  },
+  {
+    "path": "static/locales/nb-NO.json",
+    "sha256": "00dedb803906aedc5fea6cd9f46ba3d737f456d0af3033a790c995b6c041767f"
+  },
+  {
+    "path": "static/locales/nl.json",
+    "sha256": "ffc63ef94fc5583f569a0ea8de2461d8f59dfce3da697501f0812c92b92077fe"
+  },
+  {
+    "path": "static/locales/pl.json",
+    "sha256": "e4925c201d27764b5bc15b4dc70a03c21039889db91b3ca2448e7a9693ea6052"
+  },
+  {
+    "path": "static/locales/plurals.json",
+    "sha256": "b2f51577764d6b27f8d37e0b006cfe8e2ad7be7299bb9a2f45ecfbca63f3540f"
+  },
+  {
+    "path": "static/locales/pt-BR.json",
+    "sha256": "5fa9ef995b5979d9abb3fd7f9b9ad5650cc2fdf763104bf667299d800235d554"
+  },
+  {
+    "path": "static/locales/ru.json",
+    "sha256": "54eef6e164748a9dfd71b1096aabaa57f9fc6638e732e1710bb94d5e9f9e000a"
+  },
+  {
+    "path": "static/locales/sv.json",
+    "sha256": "a8ba46e28fea7227b4b3913a4bba70d3657d10ee758e47737f03356842466323"
+  },
+  {
+    "path": "static/locales/tr.json",
+    "sha256": "66d6d68099e885aa761c30ea21c449fe93aa5b55f01154134827e4929c602355"
+  },
+  {
+    "path": "static/locales/uk.json",
+    "sha256": "8c7ad1a0cce476d1591b23f5a8d59239e54a004b7b719b7ac32ca7335a3ab49f"
+  },
+  {
+    "path": "static/locales/vi.json",
+    "sha256": "bec4f47a264c33030a954682e37ca5b838cd410536b1b76b27c72fc3df031292"
+  },
+  {
+    "path": "static/locales/zh-CN.json",
+    "sha256": "94a692d2f726de931352ef3e41de4684bc50e403fab49f15a25c28307c9c41ac"
+  },
+  {
+    "path": "static/locales/zh-TW.json",
+    "sha256": "ba4a1e3738e4130ff4b6c40e6a6d0d97410245fbc02e6866384a6de8b27c8a53"
+  },
+  {
+    "path": "static/themes.js",
+    "sha256": "546c5a0fb1a40699b65931c5aa2071050fac3ac96f624cacf400df95bd3b2a7e"
+  },
+  {
+    "path": "static/vendor/LUCIDE-LICENSE.txt",
+    "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+  },
+  {
+    "path": "static/vendor/hevc/HEVC-CORE-LICENSE.txt",
+    "sha256": "9b3c1a02861d51028709ff474e32154ab9d759494f6072c1eb30a17adb80c975"
+  },
+  {
+    "path": "static/vendor/hevc/HEVC-PLUGIN-LICENSE.txt",
+    "sha256": "9b3c1a02861d51028709ff474e32154ab9d759494f6072c1eb30a17adb80c975"
+  },
+  {
+    "path": "static/vendor/hevc/MP4BOX-LICENSE.txt",
+    "sha256": "ebad0332150a08f37389158289d93ab2f70b0ee8717d1db9b3d002febc6c5047"
+  },
+  {
+    "path": "static/vendor/hevc/hevc-decode.js",
+    "sha256": "12401d76a5063082b9fd1e87ce1069c3ac73d45c2d4e434e32499755b19a99eb"
+  },
+  {
+    "path": "static/vendor/hevc/hevc-decode.wasm",
+    "sha256": "450601a71473125e772f01437877eb97abcb3a55332553e205f352f500208a1d"
+  },
+  {
+    "path": "static/vendor/hevc/manifest.json",
+    "sha256": "7a13ba2ec1beeec8c606ef62907b0eb2f65667588c500381acaee4a9d06a6387"
+  },
+  {
+    "path": "static/vendor/hevc/transcode-worker.js",
+    "sha256": "82bed3c379b352f1cb4cfd2770b14ec90c750176b20fbdc4bf6883918636bef5"
+  },
+  {
+    "path": "static/vendor/hevc-adapter.js",
+    "sha256": "ff4fc24cd2d668db3e64c1fbb881970cf2a648dca68ceffc78750c147f9f928f"
+  },
+  {
+    "path": "static/vendor/hevc-plugin.js",
+    "sha256": "854169863f8ef61676b67ed39a7c583551506fe8c60923dd9969b8aa3e2202bc"
+  },
+  {
+    "path": "static/vendor/lucide.min.js",
+    "sha256": "afd0f59ef9962dc2cde0f31a58a90d45da240eaceaf0f783d6c0f510380bab1e"
+  },
+  {
+    "path": "static/view-model.js",
+    "sha256": "9fef4b547989c255a3bd587722bbb48fc0bb6341af761509c23495310fc505c3"
+  },
+  {
+    "path": "static/workspace.css",
+    "sha256": "c1d07827a57cc98343fb9e2691cdfa953c6235a80aa56f63df6104f4982b5a11"
+  },
+  {
+    "path": "templates/index.html",
+    "sha256": "1cc989d6b7a99685c4a21ef9fd88753140bf1ce304a9b1731fcd6f5f1be46f69"
+  },
+  {
+    "path": "templates/login.html",
+    "sha256": "4ec2efc28284fce9a5f2dd95f80e31fe3be41b61b62fc103973d65cb41ad3933"
+  },
+  {
+    "path": "templates/setup.html",
+    "sha256": "924f824cf0419657ed9193f5f6473ec14587cf64750ed978aead64ef002cbbea"
+  },
+  {
+    "path": "ui/brand/favicon-32.png",
+    "sha256": "ccc699cecb363c4ae9ef4b5a96235c61fdb142edbfaab768ffb16c5b794e63b9"
+  },
+  {
+    "path": "ui/brand/favicon-64.png",
+    "sha256": "ccc699cecb363c4ae9ef4b5a96235c61fdb142edbfaab768ffb16c5b794e63b9"
+  },
+  {
+    "path": "ui/brand/favicon.png",
+    "sha256": "ccc699cecb363c4ae9ef4b5a96235c61fdb142edbfaab768ffb16c5b794e63b9"
+  },
+  {
+    "path": "ui/brand/favicon.svg",
+    "sha256": "d22d518fe2d7950bf9c995115b569fa9e8714c533f62419962cd1e85a56429b2"
+  },
+  {
+    "path": "ui/brand/logo-256.png",
+    "sha256": "481c3a6b3496d207e4a71852c703f38cdae7db54134e4dbb03be1c93794f9943"
+  },
+  {
+    "path": "ui/brand/wvw-favicon.svg",
+    "sha256": "d22d518fe2d7950bf9c995115b569fa9e8714c533f62419962cd1e85a56429b2"
+  },
+  {
+    "path": "ui/brand/wvw-logo.svg",
+    "sha256": "d22d518fe2d7950bf9c995115b569fa9e8714c533f62419962cd1e85a56429b2"
+  },
+  {
+    "path": "ui/css/aurora.css",
+    "sha256": "c8b3cd458914af7971dd5289492aeda7325a5a7f7667bc708bfbf7c7d45b5bf0"
+  },
+  {
+    "path": "ui/css/collections.css",
+    "sha256": "75dfeb0be7159194ebafbaacc105a9627165a84574e33c51b746f9ad37b9e20f"
+  },
+  {
+    "path": "ui/css/components.css",
+    "sha256": "4ff4aefb0459660824a62dff79200e3ce69229ce2ed78badb944c1dadaafb7ce"
+  },
+  {
+    "path": "ui/css/login.css",
+    "sha256": "6eb4d9490777ab2622e43cd778a770f55bd3ef83fc2989d4b18e64c3d59e99b2"
+  },
+  {
+    "path": "ui/css/workspace-frame.css",
+    "sha256": "e0b5f4de0664234c99b9ba3352b626971fd521f6a10e37c73a38b59699da3c8a"
+  },
+  {
+    "path": "ui/css/workspaces.css",
+    "sha256": "de53c3a428af9d8e3d9e3e5f51435cf295ff96e9efb350b372b0f06cabf47d25"
+  },
+  {
+    "path": "ui/index.html",
+    "sha256": "ccf0435f5a02c6f6f541cbe8d4ee78cf5580c3942e0e4ff3e771f6787a27b220"
+  },
+  {
+    "path": "ui/js/add-device.js",
+    "sha256": "56fd642d500c4debbc1e102d0846bf4b0ec22b5c1ffcc1d35d0f617f0d57cc62"
+  },
+  {
+    "path": "ui/js/api.js",
+    "sha256": "d421b2b0999df493e76aa410d673e8a4c6f1a2dd5e05e307a9ffc6ef925d45a3"
+  },
+  {
+    "path": "ui/js/archive-controls.js",
+    "sha256": "0ffd71bbf21eeb85755a88fff1b1cd0c83a7ebd738641ab1e44e7b1d95b27180"
+  },
+  {
+    "path": "ui/js/avatar.js",
+    "sha256": "a4cddf5edea6369750e4cb7362c8f29d504282301f3bac319c98c22efc201c8d"
+  },
+  {
+    "path": "ui/js/branding.js",
+    "sha256": "61f2fbed63aa3b1e98b07c78e701aa0a78293d23a5867b77b471c7716221b51b"
+  },
+  {
+    "path": "ui/js/catalog-transfer.js",
+    "sha256": "c85da40430676485f02fed9a17bc1fc0a4992d4c49b7440e6774825edfb2d872"
+  },
+  {
+    "path": "ui/js/compat-icons.js",
+    "sha256": "29d7d9dba584945a310afa8e289159438425667f0f681c8c58533a9c4e83bd8e"
+  },
+  {
+    "path": "ui/js/device-connection.js",
+    "sha256": "a55f29f6ee4daf6f55b8e2b9a58bd9131d1f7721b7aac5c39c318d50411d6ca1"
+  },
+  {
+    "path": "ui/js/discovery.js",
+    "sha256": "15bb098e1268bb7fd4069bdf948625e5d5486cbad9495d1feb1d87d957526a52"
+  },
+  {
+    "path": "ui/js/edit-device.js",
+    "sha256": "1b60eebb1100e1c5eb1e34d45a18001ad992794cb442492401684d63dab29df9"
+  },
+  {
+    "path": "ui/js/grants-editor.js",
+    "sha256": "c9eebea6482c71533b5be3f2ba4195a6b9e0f88c89e771a4790111c7baad8048"
+  },
+  {
+    "path": "ui/js/i18n.js",
+    "sha256": "2fd59e1d6b27f150468d28f19b67a411ca9f4599a631ece9f8c9f557e744320e"
+  },
+  {
+    "path": "ui/js/icons-data.js",
+    "sha256": "6e7fb94c684b3906fe32e1c1894e3f262a9945989b31332063ba8ae800a57091"
+  },
+  {
+    "path": "ui/js/icons-extra.js",
+    "sha256": "f0cf888cd57a8fde28f849fa4c89035aea0a354155edadafc6a7b64f8881a41c"
+  },
+  {
+    "path": "ui/js/icons.js",
+    "sha256": "0ddf2f7ba8be30234637fb4f441a34d9da91ed5897bacff461cc8cbcd01c75aa"
+  },
+  {
+    "path": "ui/js/layout-editor.js",
+    "sha256": "fd8d794877f4c5cacdacb62d230726eab2b1331b4561a61a11413f0ace9c224f"
+  },
+  {
+    "path": "ui/js/live-capabilities.js",
+    "sha256": "d8216a004c5a9a07325931974db5d4dd6866e63027d2ab03079a03bffccb99e2"
+  },
+  {
+    "path": "ui/js/main.js",
+    "sha256": "8632f57dd5a29111d2ba88af7f59a3bc45e888a7d7d586a05dd9fc463f25a649"
+  },
+  {
+    "path": "ui/js/menu.js",
+    "sha256": "68986257aea6ae5ea3fe24094f46e032259d7b0361f90ee47df31326efe9a7e1"
+  },
+  {
+    "path": "ui/js/store.js",
+    "sha256": "8c76db19187bf0b3dd772403b00db4e68d33cf8c1de00f6fd7ef76b2ed18fad2"
+  },
+  {
+    "path": "ui/js/timezones.js",
+    "sha256": "cc7779d078ea32a167e28b5f56fcf8bb6b68ddaa275063d39c6c39fee083fcd0"
+  },
+  {
+    "path": "ui/js/ui.js",
+    "sha256": "51ab83c083676bb1df76ec68bb533fa771f6dbcf73654abe18316b0280a1c81a"
+  },
+  {
+    "path": "ui/js/update-panel.js",
+    "sha256": "3babb9322ed2c36bd88d129499483cf0567ca38e5fd6fac6c9957afb07cc1eaa"
+  },
+  {
+    "path": "ui/js/views/archive.js",
+    "sha256": "19447b4d09d05ed760e6d522c40a0b5e271c25463bfe624b1c2d1d9c70f935f4"
+  },
+  {
+    "path": "ui/js/views/config.js",
+    "sha256": "42bbda4282502da1adab27c667d3089171c998a4dc679e880092bb68c5ec588b"
+  },
+  {
+    "path": "ui/js/views/devices.js",
+    "sha256": "192ad150fa1765718e1c5293ce5298b63f4432dc93fd37993024682336c15e28"
+  },
+  {
+    "path": "ui/js/views/events.js",
+    "sha256": "94db770e1365de54356b96c4a2fa95e6ba45136f699775734a10fd285971e1be"
+  },
+  {
+    "path": "ui/js/views/live.js",
+    "sha256": "23ec26e489f787b0a58d0869bb0f914aae34a77859b52b479fff82ac35d83056"
+  },
+  {
+    "path": "ui/js/views/login.js",
+    "sha256": "b655cbb0db2ff2a88ae9af4be4cad7718e358b99c86025c777a4175f4ab66d65"
+  },
+  {
+    "path": "ui/js/views/logs.js",
+    "sha256": "59b426d4e3790c616f16292959fba3224c5ef988a8584360c34b23f2161611c9"
+  },
+  {
+    "path": "ui/js/views/record.js",
+    "sha256": "f4cacaa4a2585c6d0c68b55e03a897366aaf7c4770e6bdf84507340f48a600a1"
+  },
+  {
+    "path": "ui/js/views/settings.js",
+    "sha256": "dd7db457d87747d3abaf741e1a6f012522aaa43b3e4d4cec61ce52cc71ff0ba0"
+  },
+  {
+    "path": "ui/js/views/setup.js",
+    "sha256": "1a7449f67baa7c3d562a254d036cc10ea0c50e7891156b90172a8d965465fa46"
+  },
+  {
+    "path": "ui/js/views/spaces.js",
+    "sha256": "5269e6cd7395d9d035146c0db13934e113291a72b6ba11b3ba08f5f3c56e67f1"
+  },
+  {
+    "path": "ui/js/views/users.js",
+    "sha256": "2e886972209aaf84b7d06b75933e57e914adec63a53562c9340c20d017efe65d"
+  },
+  {
+    "path": "ui/js/wall-navigation.js",
+    "sha256": "dfa3a769fe0b1f2ef0b0639185bffb01495cff6a0cb6a069e5ee0a3a458f0029"
+  },
+  {
+    "path": "ui/js/wall-pages.js",
+    "sha256": "96ded73401f6618e3310e32a1b5140fe1be4891d7ca86024aab125f20f59723d"
+  },
+  {
+    "path": "ui/js/wall-sources.js",
+    "sha256": "ed07af4d4e59de364f34583d5057e06701869011530a68b47e4554a605b78081"
+  },
+  {
+    "path": "ui/js/wall-workspace.js",
+    "sha256": "e40d6eeff7e31b6612fb3e81cf555766944cc08fd4471baec381f2504bb8f56a"
+  },
+  {
+    "path": "ui/js/workspace.js",
+    "sha256": "50bed14745d9f76770112060f0fd6e37de26ff00048301fe94eb941c574f7405"
+  },
+  {
+    "path": "ui/vendor/hls.min.js",
+    "sha256": "a12e7ee1cd64a69dcdb314157e45dafcba705bfb0b1440b7935cb265d374423e"
+  },
+  {
+    "path": "wvw/__init__.py",
+    "sha256": "42f4ea44f3090b8a4a45b8fd87d67ec5c3740b8f11e4b640a8e1d6dddb6c8895"
+  },
+  {
+    "path": "wvw/application.py",
+    "sha256": "aec2c02ab1918aba87d8fb20b9a86e1fff4e17cbeaf6e83608e0debcbb9c69b7"
+  },
+  {
+    "path": "wvw/downloads.py",
+    "sha256": "3691949dc96dae99cb05263b74bc8be139cabb74f724f328e30cf0493b987da0"
+  },
+  {
+    "path": "wvw/encoding.py",
+    "sha256": "2a80711a49ee99d05618fed7329361378915888760ccdc33f1d0dba4dbb7b74f"
+  },
+  {
+    "path": "wvw/installation.py",
+    "sha256": "7153fa23f7b3c60904566c772a0378b6b61fe4793e29278e0301ed713665e2ae"
+  },
+  {
+    "path": "wvw/launcher.py",
+    "sha256": "4dbbaf7cb7760517978e79fb5e10e5984fd1e1c73c237bc897d7b56a9ff15dcf"
+  },
+  {
+    "path": "wvw/onvif_events.py",
+    "sha256": "3c49cbd7f76b1f19d3f0ef456e8eb38217daeade6e9ae2d9df4f4a75955775dd"
+  },
+  {
+    "path": "wvw/reconnect.py",
+    "sha256": "795a8bfab73778f34bdca7e8c0e9316339480f0274d5965a8cca9df4585d9acb"
+  },
+  {
+    "path": "wvw/service_runtime.py",
+    "sha256": "7b9214a1e0ea922b2f52022fdd98c2d80b348ec1f116567f2ee1e6e66c925314"
+  },
+  {
+    "path": "wvw/system.py",
+    "sha256": "d69d7210da1dbbe57e82dcc9abb8f849841fadef95e0cb8a27f81ada613f4cb9"
+  },
+  {
+    "path": "wvw/themes.py",
+    "sha256": "0d55ea0760b2d7cd5ad52d53d32e1a1fe42b7c92dcbcd3944524aaae37086dc5"
+  },
+  {
+    "path": "wvw/updates.py",
+    "sha256": "1d61bf60c54fdf070f7f6c4ee76171704210746aed1ef832eeed720febe44be5"
+  }
+]

@@ -1,0 +1,157 @@
+/* A single catalogue and inspector layout adapts to the available work area. */
+.collection-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
+.collection-tools > .search { flex: 0 1 280px; }
+.collection-tools .collection-filters { display: flex; flex-wrap: wrap; gap: 5px; }
+.collection-empty,.history-empty { color: var(--text-2); }
+.collection-empty { grid-column: 1/-1; padding: 14px 0; }
+.journal-filters,.event-filters { background: var(--surface); padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.journal-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(148px,100%),1fr)); }
+.journal-filters :is(.input,.select,.search) { width: 100% !important; min-width: 0 !important; }
+.event-filters .select { max-width: 100%; }
+#event-list:has(.empty) { background: transparent; border-style: dashed; }
+.space-collection,.inventory-collection { align-items: stretch; }
+.resource-card { gap: 0; padding: 0; border-radius: min(16px,var(--radius-lg)); background: var(--surface); }
+.resource-card > .resource-heading,.resource-card > .resource-actions { padding: 12px 14px; margin: 0; }
+.resource-card .device-meta { margin: 0 14px 10px; padding: 8px 0; border-block-start: 1px solid var(--border); }
+.resource-card .device-channels { margin: 0 10px 10px; }
+.resource-card .zone-list { margin: 0; padding: 0 14px 12px; }
+.resource-card .zone { background: transparent; padding: 0; }
+.resource-card .zone-head { padding: 7px 9px; }
+.resource-card details .zone-head { cursor: pointer; list-style: none; }
+.resource-card details .zone-head::after { content: ""; width: 7px; height: 7px; border: solid var(--icon-color); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin: 0 3px; }
+.resource-card details[open] .zone-head::after { transform: rotate(45deg); }
+.resource-card .zone-body { padding: 2px 9px 8px; }
+.account-list { grid-template-columns: minmax(0,1fr); gap: 6px; }
+.account-card { display: grid; grid-template-columns: minmax(170px,1fr) minmax(270px,1.6fr) auto; align-items: center; gap: 8px 16px; padding: 12px 14px; }
+.account-card dl { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.account-card dl > div { display: block; }
+.account-card footer { padding: 0; margin: 0; border: 0; }
+.hardware-catalog { gap: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.hardware-entry { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+.hardware-entry:last-child { border: 0; }
+.settings-rail { align-self: start; padding: 8px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+.settings-rail > .search { margin-bottom: 5px; }
+.settings-rail button[data-section] { padding: 8px; min-height: 35px; }
+.record-history { margin-top: 18px; }
+.record-history h2 { font-size: 17px; margin: 0 0 9px; }
+.history-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-block: 1px solid var(--border); padding: 14px 0; }
+.history-empty > .icon { color: var(--icon-color); }
+.history-empty > div { flex: 1 1 235px; }
+.history-empty strong { color: var(--text); font-size: 14px; }
+.history-empty p { font-size: 12px; margin-top: 2px; }
+.aurora-archive .arc-timeline-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.aurora-archive .arc-timeline-hint .arc-legend { margin-inline-start: auto; }
+.aurora-archive .arc-export-bar:has(.arc-export-actions[hidden]) { display: none; }
+.aurora-archive:has(#arc-select-mode[aria-pressed="true"]) .arc-export-bar { display: grid; }
+/* Old state-dependent banner sizing/positioning removed by r4. */
+.auth-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; min-width: 0; }
+.auth-heading > div { min-width: 0; flex: 1; }
+.auth-heading strong,.auth-heading small { display: block; overflow-wrap: anywhere; }
+.auth-heading small { color: var(--text-3); }
+.login-card h1 { margin: 0 0 18px; font-size: 25px; }
+.login-card,.setup-card { background: var(--surface); box-shadow: var(--shadow-2); }
+.login-foot,.setup-controls { padding-top: 13px; border-top: 1px solid var(--border); }
+@media (min-width: 1100px) {
+  .device-console { display: grid; grid-template-columns: minmax(150px,190px) minmax(0,1fr); align-items: start; gap: 14px; }
+  .device-console > .device-console-groups { display: grid; align-content: start; gap: 3px; padding: 7px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); }
+  .device-console-groups > button { justify-content: start; border-color: transparent; }
+  .device-console .device-console-web { margin: 6px 0 0; white-space: normal; }
+}
+@media (max-width: 1080px) {
+  .account-list { grid-template-columns: repeat(auto-fill,minmax(min(290px,100%),1fr)); }
+  .account-card { grid-template-columns: minmax(0,1fr); align-items: start; gap: 12px; }
+  .account-card footer { padding-top: 8px; border-top: 1px solid var(--border); }
+}
+@media (max-width: 700px) {
+  .collection-tools > .search { flex: 1 1 100%; }
+  .settings-rail { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,135px),1fr)); gap: 6px; }
+  .settings-rail > .search { margin: 0; }
+}
+
+/* Controls remain reachable at phone widths without taking rows away from video. */
+.wall-toolbar .compact-layout { display: none; }
+body:not([data-route="archive"],[data-route="live"]) .topbar .route-title { display: none; }
+body:not([data-route="archive"],[data-route="live"]) .topbar .route-context { display: block; }
+body:not([data-route="archive"],[data-route="live"]) .route-context::after { content: none; }
+@media (max-width: 700px) {
+  .wall-toolbar [data-layouts],.wall-toolbar [data-act="presets"],.wall-toolbar [data-act="new-wall"] { display: none; }
+  .wall-toolbar .compact-layout { display: inline-flex; }
+  .aurora-archive .arc-toolbar {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas: "source actions" "group camera" "day period" "custom custom";
+    align-items: end; gap: 5px 8px; padding: 7px 9px;
+  }
+  .aurora-archive .arc-toolbar-main { display: contents; }
+  .aurora-archive .archive-source-bar { grid-area: source; width: max-content; max-width: calc(100vw - 122px); }
+  .aurora-archive .archive-source-bar button { font-size: 11px; padding: 4px; white-space: nowrap; }
+  .aurora-archive .arc-toolbar-actions { grid-area: actions; justify-self: end; width: fit-content; }
+  .aurora-archive .arc-group-field { grid-area: group; }
+  .aurora-archive .arc-camera-field { grid-area: camera; }
+  .aurora-archive .arc-field:has(#arc-date) { grid-area: day; }
+  .aurora-archive #arc-period { grid-area: period; justify-self: start; }
+  .aurora-archive .arc-custom-period { grid-area: custom; }
+  .aurora-archive .arc-toolbar .arc-field { width: 100%; min-width: 0; }
+  .aurora-archive .arc-toolbar .arc-field > label { font-size: 11px; }
+}
+
+/* -------------------------------------------------------------------------
+   WVW 1.0.0 archive banner normalization (r4)
+   The previous Aurora override made only loading/searching cards compact and
+   moved loading over a frozen frame to the top. All player states now share
+   the same card geometry and the same centered anchor.
+   ------------------------------------------------------------------------- */
+.aurora-archive .archive-console .arc-viewer .arc-state {
+  inset: 0 0 64px;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.aurora-archive .archive-console .arc-viewer .arc-state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: min(420px, 100%);
+  min-height: 188px;
+  max-height: 100%;
+  max-width: 100%;
+  overflow: auto;
+  padding: 20px;
+  border-radius: var(--radius-md);
+  text-align: center;
+  box-shadow: var(--shadow-2);
+}
+.aurora-archive .archive-console .arc-viewer .arc-state-card > svg,
+.aurora-archive .archive-console .arc-viewer .arc-state-card > .arc-spinner {
+  display: block;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  grid-row: auto;
+}
+.aurora-archive .archive-console .arc-viewer .arc-state-card > .arc-spinner {
+  box-sizing: border-box;
+}
+
+@media (max-width: 560px) {
+  .aurora-archive .archive-console .arc-viewer .arc-state {
+    inset: 0 0 56px;
+    padding: 12px;
+  }
+  .aurora-archive .archive-console .arc-viewer .arc-state-card {
+    width: min(380px, 100%);
+    min-height: 148px;
+    max-height: 100%;
+    gap: 8px;
+    padding: 14px;
+  }
+  .aurora-archive .archive-console .arc-viewer .arc-state-card > svg,
+  .aurora-archive .archive-console .arc-viewer .arc-state-card > .arc-spinner {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+}

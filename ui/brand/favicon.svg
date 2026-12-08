@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Фон -->
+    <radialGradient id="bgGrad" cx="50%" cy="18%" r="85%" fx="50%" fy="15%">
+      <stop offset="0%" stop-color="#2273b5" />
+      <stop offset="55%" stop-color="#114b86" />
+      <stop offset="100%" stop-color="#072750" />
+    </radialGradient>
+
+    <!-- Внешняя тень корпуса -->
+    <filter id="dropShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#031226" flood-opacity="0.65" />
+    </filter>
+
+    <!-- Внешнее металлическое кольцо -->
+    <linearGradient id="outerRingGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#87c3f4" />
+      <stop offset="15%" stop-color="#4c91cd" />
+      <stop offset="50%" stop-color="#215c96" />
+      <stop offset="85%" stop-color="#133d6b" />
+      <stop offset="100%" stop-color="#2b6cb0" />
+    </linearGradient>
+
+    <!-- Внутренний темный ободок -->
+    <linearGradient id="innerBezelGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0a2444" />
+      <stop offset="50%" stop-color="#194b80" />
+      <stop offset="100%" stop-color="#3c82c4" />
+    </linearGradient>
+
+    <!-- Второе светлое кольцо -->
+    <linearGradient id="secondRingGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5da3e0" />
+      <stop offset="40%" stop-color="#2868a6" />
+      <stop offset="100%" stop-color="#123963" />
+    </linearGradient>
+
+    <!-- Глубокое стекло линзы -->
+    <radialGradient id="lensBaseGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#183556" />
+      <stop offset="65%" stop-color="#0c1d33" />
+      <stop offset="92%" stop-color="#06101e" />
+      <stop offset="100%" stop-color="#15375c" />
+    </radialGradient>
+
+    <!-- Голубое свечение внутри линзы -->
+    <radialGradient id="lensGlow" cx="62%" cy="62%" r="48%">
+      <stop offset="0%" stop-color="#3d7cb8" stop-opacity="0.35" />
+      <stop offset="60%" stop-color="#1d4978" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#081526" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Верхний полупрозрачный рефлекс стекла -->
+    <linearGradient id="glassReflection" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.32" />
+      <stop offset="45%" stop-color="#7ab8f5" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#7ab8f5" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Главный овальный блик -->
+    <linearGradient id="mainHighlight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#cce6ff" stop-opacity="0.25" />
+    </linearGradient>
+
+    <!-- Внутреннее кольцо диафрагмы -->
+    <linearGradient id="apertureRing" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4e8bc4" stop-opacity="0.5" />
+      <stop offset="50%" stop-color="#1d4269" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#69a9e6" stop-opacity="0.5" />
+    </linearGradient>
+
+    <!-- Маска для обрезки бликов внутри линзы -->
+    <clipPath id="lensClip">
+      <circle cx="512" cy="512" r="245" />
+    </clipPath>
+  </defs>
+
+  <!-- Синий градиентный фон -->
+  <rect width="1024" height="1024" fill="url(#bgGrad)" />
+
+  <!-- Основной корпус объектива с тенью -->
+  <g filter="url(#dropShadow)">
+    <circle cx="512" cy="512" r="306" fill="url(#outerRingGrad)" />
+  </g>
+
+  <!-- Тонкий верхний светлый кант внешнего кольца -->
+  <circle cx="512" cy="512" r="304.5" fill="none" stroke="#b3dcff" stroke-width="2" stroke-opacity="0.6" />
+
+  <!-- Темная канавка между кольцами -->
+  <circle cx="512" cy="512" r="287" fill="url(#innerBezelGrad)" />
+
+  <!-- Внутреннее металлическое кольцо -->
+  <circle cx="512" cy="512" r="277" fill="url(#secondRingGrad)" />
+  <circle cx="512" cy="512" r="276" fill="none" stroke="#85c2f2" stroke-width="1.5" stroke-opacity="0.45" />
+
+  <!-- Темный ободок перед стеклом -->
+  <circle cx="512" cy="512" r="254" fill="#08172b" />
+
+  <!-- Стекло объектива -->
+  <g clip-path="url(#lensClip)">
+    <circle cx="512" cy="512" r="245" fill="url(#lensBaseGrad)" />
+    <circle cx="512" cy="512" r="245" fill="url(#lensGlow)" />
+    <circle cx="512" cy="512" r="192" fill="none" stroke="url(#apertureRing)" stroke-width="2.5" />
+    <circle cx="512" cy="512" r="185" fill="#09182b" fill-opacity="0.45" />
+    <circle cx="512" cy="512" r="136" fill="none" stroke="url(#apertureRing)" stroke-width="3" />
+    <circle cx="512" cy="512" r="126" fill="#0d233d" fill-opacity="0.6" stroke="#3c73a8" stroke-width="1" stroke-opacity="0.4" />
+    <circle cx="512" cy="512" r="88" fill="none" stroke="url(#apertureRing)" stroke-width="2" />
+    <circle cx="512" cy="512" r="56" fill="#071221" stroke="#4785bf" stroke-width="1.5" stroke-opacity="0.45" />
+    <circle cx="512" cy="512" r="24" fill="#040b14" />
+    <ellipse cx="470" cy="390" rx="220" ry="155" transform="rotate(-28 470 390)" fill="url(#glassReflection)" />
+    <ellipse cx="382" cy="368" rx="54" ry="37" transform="rotate(-36 382 368)" fill="url(#mainHighlight)" />
+    <circle cx="481" cy="481" r="17" fill="#ffffff" fill-opacity="0.52" />
+    <path d="M 350 700 A 225 225 0 0 0 685 690 A 235 215 0 0 1 350 700 Z" fill="#5da6eb" fill-opacity="0.22" />
+  </g>
+
+  <!-- Внутренняя кромка стекла -->
+  <circle cx="512" cy="512" r="245" fill="none" stroke="#3672ab" stroke-width="2" stroke-opacity="0.55" />
+</svg>

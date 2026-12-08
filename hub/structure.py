@@ -16,6 +16,18 @@ CONNECTION_FIELDS = ("protocol", "ip", "port", "rtsp_port", "username", "passwor
                      "rtsp_path", "rtsp_sub_path", "profile_token", "audio_enabled")
 
 
+def recorder_channel_index(camera):
+    value = camera.get("channel")
+    if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 3:
+        return int(value)
+    if value is not None:
+        return value
+    prefix, separator, number = str(camera.get("source_key", "")).partition(":")
+    if prefix == "dvrip" and separator and number.isascii() and number.isdecimal() and len(number) <= 3:
+        return int(number)
+    return None
+
+
 def physical_catalog(cameras, physical, connection_key, names=None):
     devices = copy.deepcopy(physical)
     explicit_kinds = {d["id"] for d in physical if d.get("kind")}

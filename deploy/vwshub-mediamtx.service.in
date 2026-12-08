@@ -1,0 +1,26 @@
+[Unit]
+Description=VWSHub private Live RTSP ingest (MediaMTX)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=vwshub
+Group=vwshub
+StateDirectory=vwshub-mediamtx
+WorkingDirectory=/var/lib/vwshub-mediamtx
+ExecStart=@MEDIAMTX_BIN@ /etc/vwshub-mediamtx.yml
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

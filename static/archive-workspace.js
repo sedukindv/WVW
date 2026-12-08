@@ -4,7 +4,12 @@
   const C = window.VMSArchiveCore;
   let saved = null,
     locale = "ru-RU";
+  let archiveSource = "recorder";
   const english = {
+    "Отменить загрузку": "Cancel loading",
+    "Открываем запись на сервере WVW…": "Opening the recording on the WVW server…",
+    "Ищем записи на сервере WVW…": "Searching the WVW recording server…",
+    "Сервер WVW не передал запись за отведённое время.": "The WVW recording server did not deliver the file in time.",
     Архив: "Archive",
     АРХИВ: "ARCHIVE",
     "Архив видеозаписей": "Recording archive",
@@ -212,8 +217,22 @@
     "Выберите записанный участок или включите слайдер для перехода к ближайшей записи.":
       "Choose recorded footage or enable Slider to jump to the nearest recording.",
   });
+  Object.assign(english, {"Запись WVW":"WVW recording", "Время браузера":"Browser time",
+    "Запрашиваем архив WVW…":"Requesting WVW recordings…", "Подключаемся к архиву WVW…":"Opening WVW recording…",
+    "Проверьте доступность файла записи и FFmpeg.":"Check the recording file and FFmpeg."});
   function translate(value) {
-    if (locale !== "en-GB" || typeof value !== "string") return value;
+    if (typeof value !== "string") return value;
+    if (archiveSource === "local") {
+      value = value.replaceAll("Видеозапись регистратора", "Запись WVW")
+        .replaceAll("Время регистратора", "Время браузера")
+        .replaceAll("архив регистратора", "архив WVW")
+        .replaceAll("архиву регистратора", "архиву WVW")
+        .replaceAll("доступность регистратора", "доступность файла записи")
+        .replaceAll("диском регистратора и сетью", "диском сервера и сетью")
+        .replaceAll("Регистратор", "Сервер WVW");
+    }
+    if (window.WVWI18n) return window.WVWI18n.translate(value,locale,english[value.trim()]);
+    if (!locale.startsWith("en")) return value;
     const trimmed = value.trim();
     let result = Object.hasOwn(english, trimmed) ? english[trimmed] : undefined;
     if (result === undefined) {
@@ -274,22 +293,33 @@
           month: "short",
         })
       : "";
+  const number = (value) => new Intl.NumberFormat(locale, {maximumFractionDigits: 2}).format(value);
+  const fragments = (value) => window.WVWI18n?.count(value,"fragment",locale) || `${number(value)} ${translate("отрезков")}`;
   const duration = (ms) => {
-    const s = Math.round(ms / 1000),
-      en = locale === "en-GB";
-    return s >= 3600
-      ? `${Math.floor(s / 3600)} ${en ? "h" : "ч"} ${Math.floor((s % 3600) / 60)} ${en ? "min" : "мин"}`
-      : s >= 60
-        ? `${Math.floor(s / 60)} ${en ? "min" : "мин"} ${s % 60} ${en ? "s" : "с"}`
-        : `${s} ${en ? "s" : "с"}`;
+    const seconds = Math.max(0, Math.round(ms / 1000));
+    const unit = (value, name) => new Intl.NumberFormat(locale, {style:"unit",unit:name,unitDisplay:"short",maximumFractionDigits:0}).format(value);
+    return seconds >= 3600
+      ? `${unit(Math.floor(seconds/3600),"hour")} ${unit(Math.floor(seconds%3600/60),"minute")}`
+      : seconds >= 60 ? `${unit(Math.floor(seconds/60),"minute")} ${unit(seconds%60,"second")}` : unit(seconds,"second");
   };
   const abortError = (error) => error?.name === "AbortError";
 
   function mount(options) {
-    locale = options.language === "en" ? "en-GB" : "ru-RU";
-    const { root, api, onSelect = () => {} } = options;
+    locale = window.WVWI18n?.locale(options.language) || options.language || "ru";
+    const { root, api: rawApi, onSelect = () => {} } = options;
+    const endpointBase = options.endpointBase || "/api/";
+    archiveSource = options.source || "recorder";
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const api = (path, init) => {
+      let url = path.replace(/^\/api\//, endpointBase);
+      if (archiveSource === "local") url += (url.includes("?") ? "&" : "?") + "tz=" + encodeURIComponent(browserZone);
+      return rawApi(url, init);
+    };
+    if (saved && saved.source !== (options.source || "recorder")) saved = null;
     const onError = (message) => options.onError?.(translate(String(message))),
       onSuccess = (message) => options.onSuccess?.(translate(String(message)));
+    const syncPosition = () =>
+      options.onPosition?.(m.cursor ?? C.dayRange($("#arc-date").value)?.start ?? Date.now());
     const cameras = options.cameras.filter((c) => !c.is_hidden);
     const archiveGroups = () =>
       (options.groups || [])
@@ -326,6 +356,7 @@
       const day = C.local(Date.now()).slice(0, 10),
         range = C.dayRange(day);
       saved = {
+        source: options.source || "recorder",
         camId: requested,
         day,
         custom: false,
@@ -358,6 +389,7 @@
     let audioEnabled = false,
       audioSupported = false,
       videoPlayId = null,
+      outputStartChecked = false,
       soundPlayId = null,
       soundCameraId = null;
     const newPlayId = () =>
@@ -365,12 +397,14 @@
         .map((n) => n.toString(16).padStart(2, "0"))
         .join("");
     const cancelRemote = (camId, playId) => {
-      if (camId && playId)
-        api("/api/archive/stop", {
-          method: "POST",
-          body: { cam_id: camId, play_id: playId },
-          keepalive: true,
-        }).catch(() => {});
+      if (!camId || !playId) return Promise.resolve();
+      // Return the cancellation promise so a replacement playback can wait for
+      // the previous recorder/FFmpeg operation to release its server slot.
+      return api("/api/archive/stop", {
+        method: "POST",
+        body: { cam_id: camId, play_id: playId },
+        keepalive: true,
+      }).catch(() => {});
     };
     const life = new AbortController(),
       signal = life.signal;
@@ -379,7 +413,10 @@
       searchGeneration = 0,
       hideTimer = 0,
       loadTimer = 0,
+      stallTimer = 0,
+      videoEvents = null,
       playGeneration = 0,
+      playbackStopPromise = Promise.resolve(),
       loading = false;
     let playbackBase = null,
       playbackEnd = null,
@@ -410,17 +447,99 @@
           : String(m.camId || "");
       return valid(id) ? id : "";
     };
-    const dom =
-      () => `<section class="archive-console" aria-label="Архив видеозаписей">
-      <div class="arc-toolbar"><div class="arc-title">${icon("archive")}<h1>Архив</h1></div><div class="arc-toolbar-main"><div class="arc-field arc-group-field"><label for="arc-group">Пространство / зона</label><select id="arc-group" class="select"><option value="">${translate("Все камеры")}</option>${groups.map((g) => `<option value="${escape(g.id)}" ${m.groupId === g.id ? "selected" : ""}>${escape(g.name)}</option>`).join("")}</select></div><div class="arc-field arc-camera-field"><label for="arc-camera">Камера / канал</label><div class="arc-camera-choice"><input type="search" id="arc-camera-search" class="field" placeholder="Поиск камеры" aria-label="Поиск камеры"><select id="arc-camera" class="select" ${!cameras.length ? "disabled" : ""}>${cameras.length ? cameras.map((c) => `<option value="${escape(String(c.id))}" ${String(c.id) === String(m.camId) ? "selected" : ""}>${escape(cameraLabel(c))}</option>`).join("") : `<option>${translate("Нет доступных камер")}</option>`}</select></div></div><div class="arc-field"><label for="arc-date">Дата архива</label><div class="arc-date-navigation">${btn("arc-day-prev", "left", "Предыдущий день")}<input id="arc-date" type="date" class="field" value="${m.day}" aria-label="Дата архива">${btn("arc-day-next", "right", "Следующий день")}</div></div><button type="button" id="arc-period" class="btn btn-sm" aria-expanded="${m.custom}">${icon("clock")} Период</button></div><div class="arc-toolbar-actions"><button type="button" id="arc-search" class="btn" ${!cameras.length ? "disabled" : ""}>${icon("refresh")} Обновить</button>${btn("arc-fullscreen", "expand", "Архив на весь экран")}</div><div class="arc-custom-period" id="arc-custom-period" ${m.custom ? "" : "hidden"}><div class="arc-time-range"><div class="arc-field"><label for="arc-from">Начало периода</label><input class="field" type="datetime-local" step="1" id="arc-from" value="${m.draftStart}"></div><span class="arc-time-range-sep">—</span><div class="arc-field"><label for="arc-to">Конец периода</label><input class="field" type="datetime-local" step="1" id="arc-to" value="${m.draftEnd}"></div></div><span>Измените период и нажмите «Обновить».</span></div></div>
-      <div class="arc-body"><div class="arc-viewer" id="arc-viewer" tabindex="0" aria-label="Видео архива. Колесо — увеличение, двойной щелчок — увеличить или сбросить, пробел — пауза."><div class="arc-video-layer" id="arc-video-layer"><video id="arc-video" playsinline preload="auto" disableRemotePlayback></video><canvas id="arc-last-frame" class="arc-last-frame" hidden aria-hidden="true"></canvas><audio id="arc-audio" preload="none"></audio></div><div class="arc-hud"><div><b id="arc-camera-title">${escape(camera()?.name || translate("Камера не выбрана"))}</b><small id="arc-video-time">Видеозапись регистратора</small></div><span class="arc-camera-chip">${icon("archive")} АРХИВ</span></div><div class="arc-state" id="arc-state" role="status" aria-live="polite"></div><span class="arc-zoom-indicator" id="arc-zoom-indicator" hidden></span><div class="arc-player-controls" id="arc-player-controls" aria-label="Управление воспроизведением"><div class="arc-controls-start">${btn("arc-player-prev", "prev", "Предыдущая запись")}<button type="button" id="arc-play" class="arc-primary-play" aria-label="Воспроизвести">${icon("play")}</button>${btn("arc-player-next", "next", "Следующая запись")}<span class="arc-timecode" id="arc-timecode">—</span><select id="arc-speed" aria-label="Скорость воспроизведения">${[0.25, 0.5, 1, 1.5, 2, 4].map((n) => `<option value="${n}" ${m.speed === n ? "selected" : ""}>${locale === "en-GB" ? String(n) : String(n).replace(".", ",")}×</option>`).join("")}</select></div><div class="arc-controls-end">${btn("arc-zoom-out", "minus", "Уменьшить изображение")}<span id="arc-zoom-value" class="arc-zoom-value">1×</span>${btn("arc-zoom-in", "plus", "Увеличить изображение")}${btn("arc-zoom-reset", "fit", "Сбросить увеличение")}${btn("arc-snapshot", "camera", "Сохранить снимок")}${btn("arc-audio-toggle", "mic", "Звук архива: проверка микрофона", 'disabled aria-pressed="false"')}${btn("arc-player-fullscreen", "expand", "Архив на весь экран")}</div></div></div></div>
-      <section class="arc-timeline-section" aria-label="Шкала архива и экспорт"><div class="arc-transport"><div><span class="arc-section-label">${icon("clock")}<span id="arc-range-label">Шкала времени</span></span><span class="arc-current-time" id="arc-current-time">—</span></div><div>${btn("arc-record-prev", "prev", "Предыдущая запись на шкале")}${btn("arc-record-next", "next", "Следующая запись на шкале")}<button type="button" class="btn btn-sm" id="arc-skip-gaps" aria-pressed="${m.skipGaps}" title="При завершении записи перейти к следующей, минуя промежуток">${icon("skip")}<span>Пропускать паузы</span></button><select id="arc-timeline-style" class="select select-sm" aria-label="Вид шкалы времени"><option value="records">Интервалы</option><option value="continuous">Слайдер</option></select>${btn("arc-time-back", "left", "Сдвинуть шкалу назад")}${btn("arc-time-out", "minus", "Уменьшить масштаб шкалы")}<button type="button" class="btn btn-sm" id="arc-time-fit" title="Показать весь период">Весь период</button>${btn("arc-time-in", "plus", "Увеличить масштаб шкалы")}${btn("arc-time-forward", "right", "Сдвинуть шкалу вперёд")}</div></div>
-      <p class="arc-speed-warning" id="arc-speed-warning" role="status" hidden>На повышенной скорости изображение может задерживаться: скорость чтения ограничена диском регистратора и сетью.</p><div class="arc-timeline-window"><div class="arc-ruler" id="arc-ruler"></div><div class="arc-track" id="arc-track" role="group" tabindex="0" aria-label="Шкала времени архива. Стрелки — переход, протягивание — выделение."><span class="arc-track-label" id="arc-track-label"></span><div class="arc-recordings" id="arc-recordings"></div><div class="arc-selection" id="arc-selection" hidden><button class="arc-handle start" data-handle="start" role="slider" aria-label="Начало выделения. Стрелки — изменить на секунду."></button><button class="arc-handle end" data-handle="end" role="slider" aria-label="Конец выделения. Стрелки — изменить на секунду."></button></div><div class="arc-playhead" id="arc-playhead" role="slider" tabindex="0" aria-label="Позиция воспроизведения" aria-valuemin="0" aria-valuemax="100" hidden></div></div></div><div class="arc-timeline-hint"><p id="arc-timeline-hint">Щелчок — просмотр · протяните — фрагмент · колесо — масштаб</p><div class="arc-legend"><span><i></i>Запись</span><span><i class="selection"></i>Фрагмент</span><span><i class="cursor"></i>Позиция</span></div></div>
-      <div class="arc-export-bar"><button type="button" class="btn btn-sm" id="arc-select-mode" aria-pressed="false">${icon("selection")} Выделить</button><div class="arc-export-copy"><small id="arc-selection-title">Фрагмент не выбран</small><strong id="arc-selection-label">Выделите нужный участок на шкале</strong><small id="arc-selection-coverage"></small></div><div class="arc-export-actions"><button type="button" class="btn btn-sm" id="arc-precise" aria-expanded="false" disabled>Точно</button>${btn("arc-clear-selection", "close", "Снять выделение", "disabled")}<button type="button" class="btn btn-primary" id="arc-export" disabled>${icon("download")} Скачать фрагмент</button></div><div class="arc-selection-fields" id="arc-selection-fields" hidden><div class="arc-field"><label for="arc-selection-start">Начало фрагмента</label><input type="datetime-local" step="1" class="field" id="arc-selection-start"></div><div class="arc-field"><label for="arc-selection-end">Конец фрагмента</label><input type="datetime-local" step="1" class="field" id="arc-selection-end"></div><button type="button" class="btn btn-sm" id="arc-selection-apply">Применить</button></div></div></section><footer class="arc-status"><span id="arc-status-text" role="status">Готово к поиску</span><span>Время регистратора · ${camera() ? escape(camera().ip) : "—"}</span></footer></section>`;
-    root.innerHTML = dom();
+    function field(id, label, control, className = "") {
+      return `<div class="arc-field ${className}"><label for="${id}">${escape(label)}</label>${control}</div>`;
+    }
+    function dateTime(id, label, value = "") {
+      return field(id, label, `<input class="field" id="${id}" type="datetime-local" step="1" value="${escape(value)}">`);
+    }
+    function choice(value, label, selected = false) {
+      return `<option value="${escape(value)}" ${selected ? "selected" : ""}>${escape(label)}</option>`;
+    }
+    function toolbar() {
+      const groupOptions = [choice("", translate("Все камеры")), ...groups.map(g => choice(g.id,g.name,g.id === m.groupId))];
+      const cameraOptions = cameras.length ? cameras.map(c => choice(c.id,cameraLabel(c),String(c.id) === String(m.camId))) : [choice("",translate("Нет доступных камер"))];
+      const group = field("arc-group", options.filterLabel || translate("Пространство / зона"),
+        `<select id="arc-group" class="select">${groupOptions.join("")}</select>`, "arc-group-field");
+      const channel = field("arc-camera", "Камера / канал", `<div class="arc-camera-choice">
+        <input type="search" class="field" id="arc-camera-search" aria-label="Поиск камеры" placeholder="Поиск камеры">
+        <select id="arc-camera" class="select" ${cameras.length ? "" : "disabled"}>${cameraOptions.join("")}</select></div>`, "arc-camera-field");
+      const day = field("arc-date","Дата архива",`<div class="arc-date-navigation">
+        ${btn("arc-day-prev","left","Предыдущий день")}<input class="field" type="date" id="arc-date" value="${escape(m.day)}">
+        ${btn("arc-day-next","right","Следующий день")}</div>`);
+      return `<header class="arc-toolbar"><div class="arc-title">${icon("archive")}<h1>Архив</h1></div>
+        <div class="arc-toolbar-main">${group}${channel}${day}
+          <button type="button" class="btn btn-sm" id="arc-period" aria-controls="arc-custom-period" aria-expanded="${m.custom}">${icon("clock")} Период</button>
+        </div>
+        <div class="arc-toolbar-actions"><button type="button" class="btn" id="arc-search" ${cameras.length ? "" : "disabled"}>${icon("refresh")} Обновить</button>
+          ${btn("arc-fullscreen","expand","Архив на весь экран")}</div>
+        <div class="arc-custom-period" id="arc-custom-period" ${m.custom ? "" : "hidden"}>
+          <div class="arc-time-range">${dateTime("arc-from","Начало периода",m.draftStart)}${dateTime("arc-to","Конец периода",m.draftEnd)}</div>
+          <span>Измените период и нажмите «Обновить».</span>
+        </div></header>`;
+    }
+    function player() {
+      const speeds = [0.25,0.5,1,1.5,2,4].map(n => choice(n,number(n) + "×",m.speed === n)).join("");
+      return `<div class="arc-body"><section class="arc-viewer" id="arc-viewer" tabindex="0"
+        aria-label="Видео архива. Колесо — увеличение, двойной щелчок — увеличить или сбросить, пробел — пауза.">
+        <div class="arc-video-layer" id="arc-video-layer"><video id="arc-video" playsinline preload="auto" disableRemotePlayback></video>
+          <canvas id="arc-last-frame" class="arc-last-frame" hidden aria-hidden="true"></canvas><audio id="arc-audio" preload="none"></audio></div>
+        <div class="arc-hud"><div><b id="arc-camera-title">${escape(camera()?.name || translate("Камера не выбрана"))}</b>
+          <small id="arc-video-time">Видеозапись регистратора</small></div></div>
+        <div class="arc-state" id="arc-state" role="status" aria-live="polite"></div>
+        <span class="arc-zoom-indicator" id="arc-zoom-indicator" hidden></span>
+        <div class="arc-player-controls" id="arc-player-controls" role="group" aria-label="Управление воспроизведением">
+          <div class="arc-controls-start">${btn("arc-player-prev","prev","Предыдущая запись")}
+            <button type="button" id="arc-play" class="arc-primary-play" aria-label="Воспроизвести">${icon("play")}</button>
+            ${btn("arc-player-next","next","Следующая запись")}<span id="arc-timecode" class="arc-timecode">—</span>
+            <select class="select" id="arc-speed" aria-label="Скорость воспроизведения">${speeds}</select>
+          </div>
+          <div class="arc-controls-end">${btn("arc-zoom-out","minus","Уменьшить изображение")}<span class="arc-zoom-value" id="arc-zoom-value">1×</span>
+            ${btn("arc-zoom-in","plus","Увеличить изображение")}${btn("arc-zoom-reset","rotate-ccw","Сбросить увеличение")}
+            ${btn("arc-snapshot","camera","Сохранить снимок")}${btn("arc-audio-toggle","mic","Звук архива: проверка микрофона",'disabled aria-pressed="false"')}
+            ${btn("arc-player-fullscreen","expand","Архив на весь экран")}
+          </div></div></section></div>`;
+    }
+    function selectionTools() {
+      return `<div class="arc-export-bar">
+        <div class="arc-export-copy"><small id="arc-selection-title"></small><strong id="arc-selection-label"></strong><small id="arc-selection-coverage"></small></div>
+        <div class="arc-export-actions"><button type="button" id="arc-precise" class="btn btn-sm" aria-controls="arc-selection-fields" aria-expanded="false" disabled>Точно</button>
+          ${btn("arc-clear-selection","close","Снять выделение","disabled")}
+          <button type="button" id="arc-export" class="btn btn-primary" disabled>${icon("download")} Скачать фрагмент</button></div>
+        <div class="arc-selection-fields" id="arc-selection-fields" hidden>${dateTime("arc-selection-start","Начало фрагмента")}${dateTime("arc-selection-end","Конец фрагмента")}
+          <button type="button" class="btn btn-sm" id="arc-selection-apply">Применить</button></div></div>`;
+    }
+    function timeline() {
+      const handles = [["start","Начало выделения"],["end","Конец выделения"]].map(([id,label]) =>
+        `<button type="button" class="arc-handle ${id}" data-handle="${id}" role="slider" aria-label="${label}. Стрелки — изменить на секунду."></button>`).join("");
+      return `<section class="arc-timeline-section" aria-label="Шкала архива и экспорт">
+        <div class="arc-transport"><div><span class="arc-section-label">${icon("clock")}<span id="arc-range-label">Шкала времени</span></span>
+          <span class="arc-current-time" id="arc-current-time">—</span></div>
+          <div>${btn("arc-record-prev","prev","Предыдущая запись на шкале")}${btn("arc-record-next","next","Следующая запись на шкале")}
+            <button type="button" class="btn btn-sm" id="arc-skip-gaps" aria-pressed="${m.skipGaps}">${icon("skip")}<span>Пропускать паузы</span></button>
+            <select class="select select-sm" id="arc-timeline-style" aria-label="Вид шкалы времени">${choice("records","Интервалы")}${choice("continuous","Слайдер")}</select>
+            ${btn("arc-time-back","left","Сдвинуть шкалу назад")}${btn("arc-time-out","minus","Уменьшить масштаб шкалы")}
+            <button type="button" class="btn btn-sm" id="arc-time-fit">Весь период</button>
+            ${btn("arc-time-in","plus","Увеличить масштаб шкалы")}${btn("arc-time-forward","right","Сдвинуть шкалу вперёд")}
+          </div></div>
+        <p class="arc-speed-warning" id="arc-speed-warning" role="status" hidden>На повышенной скорости изображение может задерживаться: скорость чтения ограничена диском регистратора и сетью.</p>
+        <div class="arc-timeline-window"><div class="arc-ruler" id="arc-ruler"></div>
+          <div class="arc-track" id="arc-track" role="group" tabindex="0" aria-label="Шкала времени архива. Стрелки — переход, протягивание — выделение.">
+            <span class="arc-track-label" id="arc-track-label"></span><div class="arc-recordings" id="arc-recordings"></div>
+            <div class="arc-selection" id="arc-selection" hidden>${handles}</div>
+            <div class="arc-playhead" id="arc-playhead" role="slider" tabindex="0" aria-label="Позиция воспроизведения" aria-valuemin="0" aria-valuemax="100" hidden></div>
+          </div></div>
+        <div class="arc-timeline-hint"><button type="button" class="btn btn-sm" id="arc-select-mode" aria-pressed="false">${icon("selection")} Выделить</button>
+          <p id="arc-timeline-hint">Щелчок — просмотр · протяните — фрагмент · колесо — масштаб</p>
+          <div class="arc-legend"><span><i></i>Запись</span><span><i class="selection"></i>Фрагмент</span><span><i class="cursor"></i>Позиция</span></div>
+        </div>${selectionTools()}</section>`;
+    }
+    const timeSource = archiveSource === "local" ? translate("Время браузера") + " · " + browserZone : translate("Время регистратора") + " · " + (camera()?.ip || "—");
+    root.innerHTML = `<section class="archive-console" aria-label="Архив видеозаписей">${toolbar()}${player()}${timeline()}
+      <footer class="arc-status"><span id="arc-status-text" role="status">Готово к поиску</span><span>${escape(timeSource)}</span></footer></section>`;
     const sound = $("#arc-audio");
-    const video = $("#arc-video"),
-      viewer = $("#arc-viewer"),
+    let video = $("#arc-video");
+    const viewer = $("#arc-viewer"),
       layer = $("#arc-video-layer"),
       track = $("#arc-track");
 
@@ -444,18 +563,45 @@
       canvas.width = 0;
       canvas.height = 0;
     }
+    function waitForPlaybackStop(promise, timeoutMs = 6000) {
+      let timer = 0;
+      return Promise.race([
+        Promise.resolve(promise).then(() => true),
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve(false), timeoutMs);
+        }),
+      ]).finally(() => clearTimeout(timer));
+    }
+    function replacePlaybackVideo() {
+      // A new media element isolates each seek from queued events belonging to
+      // the previous resource (notably stale `playing`/`canplay` events).
+      const previous = video;
+      if (!previous?.parentNode) return;
+      const next = previous.cloneNode(false);
+      next.removeAttribute("src");
+      delete next.dataset.archiveCameraId;
+      previous.replaceWith(next);
+      video = next;
+      bindVideoEvents(video);
+    }
     function stopPlayback(preserveFrame = false) {
       if (preserveFrame) freezeFrame();
       else {
         clearFrame();
         viewer.classList.remove("has-frame");
       }
-      stopAudio();
-      cancelRemote(playbackCameraId, videoPlayId);
+      const previousStop = playbackStopPromise;
+      const audioStop = stopAudio();
+      const videoStop = cancelRemote(playbackCameraId, videoPlayId);
       videoPlayId = null;
+      outputStartChecked = false;
       ++playGeneration;
+      videoEvents?.abort();
+      videoEvents = null;
       clearTimeout(loadTimer);
+      clearTimeout(stallTimer);
       loadTimer = 0;
+      stallTimer = 0;
       loading = false;
       wantPlay = false;
       video.pause();
@@ -467,6 +613,8 @@
       playbackRecordEnd = null;
       playbackRecordPath = "";
       playbackCameraId = null;
+      playbackStopPromise = Promise.allSettled([previousStop, audioStop, videoStop]).then(() => undefined);
+      return playbackStopPromise;
     }
     function showControls() {
       if (disposed) return;
@@ -492,7 +640,7 @@
           "Архив не поддерживается",
           "Для этого источника архивный доступ не реализован. Просмотр живого видео доступен в разделе «Просмотр».",
         ],
-        searching: ["spin", "Поиск записей", "Запрашиваем архив регистратора…"],
+        searching: ["spin", "Поиск записей", archiveSource === "local" ? "Ищем записи на сервере WVW…" : "Запрашиваем архив регистратора…"],
         ready: [
           "play",
           "Выберите момент на шкале",
@@ -507,7 +655,7 @@
           "spin",
           "Загрузка записи",
           $("#arc-last-frame").hidden
-            ? "Подключаемся к архиву регистратора…"
+            ? (archiveSource === "local" ? "Открываем запись на сервере WVW…" : "Подключаемся к архиву регистратора…")
             : "Показан последний кадр. Загружаем выбранную запись…",
         ],
         gap: [
@@ -528,15 +676,13 @@
       } else {
         const [symbol, title, note] = states[next] || states.ready;
         display.hidden = false;
-        display.innerHTML = `${symbol === "spin" ? '<span class="arc-spinner"></span>' : icon(symbol)}<strong>${escape(title)}</strong><p>${escape(note)}</p>${next === "ready" || next === "paused" ? '<button type="button" class="btn btn-sm" data-action="play">Воспроизвести</button>' : next === "gap" && C.adjacent(m.intervals, m.cursor, 1) ? '<button type="button" class="btn btn-sm" data-action="next">К следующей записи</button>' : next === "error" ? '<button type="button" class="btn btn-sm" data-action="retry">Повторить</button>' : ""}`;
+        display.innerHTML = `<div class="arc-state-card">${symbol === "spin" ? '<span class="arc-spinner"></span>' : icon(symbol)}<strong>${escape(title)}</strong><p>${escape(note)}</p>${next === "ready" || next === "paused" ? '<button type="button" class="btn btn-sm" data-action="play">Воспроизвести</button>' : next === "gap" && C.adjacent(m.intervals, m.cursor, 1) ? '<button type="button" class="btn btn-sm" data-action="next">К следующей записи</button>' : next === "error" ? '<button type="button" class="btn btn-sm" data-action="retry">Повторить</button>' : ""}</div>`;
       }
-      const pauseAction =
-        next === "playing" || (next === "loading" && wantPlay);
-      $("#arc-play").innerHTML = icon(pauseAction ? "pause" : "play");
-      $("#arc-play").setAttribute(
-        "aria-label",
-        pauseAction ? "Пауза" : "Воспроизвести",
-      );
+      const playButton = $("#arc-play");
+      const playLabel = next === "loading" ? "Отменить загрузку" : next === "playing" ? "Пауза" : "Воспроизвести";
+      playButton.innerHTML = icon(next === "loading" ? "close" : next === "playing" ? "pause" : "play");
+      playButton.title = translate(playLabel);
+      playButton.setAttribute("aria-label", playButton.title);
       $("#arc-play").disabled = !m.intervals.length || next === "searching";
       updateAudioButton();
       $("#arc-status-text").textContent =
@@ -549,7 +695,7 @@
               : next === "loading"
                 ? "Загрузка записи…"
                 : m.loaded
-                  ? `${m.intervals.length} отрезков · ${duration(m.intervals.reduce((sum, r) => sum + r.end - r.start, 0))} записи`
+                  ? `${fragments(m.intervals.length)} · ${duration(m.intervals.reduce((sum, r) => sum + r.end - r.start, 0))}`
                   : "Готово к поиску";
     }
     function updateCursor(follow = false) {
@@ -635,7 +781,8 @@
       if (preciseDirty)
         $("#arc-selection-coverage").textContent =
           "Примените новые границы фрагмента.";
-      $("#arc-export").hidden = !canExport();
+      $("#arc-export").hidden = !canExport() || !selected;
+      $(".arc-export-actions").hidden = !selected;
       $("#arc-export").disabled =
         !canExport() ||
         !selected ||
@@ -662,7 +809,7 @@
       const start = m.view.start,
         end = m.view.end,
         span = end - start;
-      const count = track.clientWidth < 480 ? 4 : 8;
+      const count = C.timelineTickCount(track.clientWidth, span);
       $("#arc-ruler").innerHTML = Array.from({ length: count + 1 }, (_, i) => {
         const t = start + (span * i) / count;
         return `<span class="arc-tick ${i === 0 ? "first" : i === count ? "last" : ""}" style="left:${(i / count) * 100}%">${escape(new Date(t).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", ...(span < 300000 ? { second: "2-digit" } : {}) }))}${i === 0 || i === count ? `<small>${escape(date(t))}</small>` : ""}</span>`;
@@ -675,7 +822,7 @@
         )
         .join("");
       $("#arc-track-label").textContent = m.loaded
-        ? `${camera()?.name || ""} · ${m.intervals.length} ${locale === "en-GB" ? "intervals" : "отрезков"}`
+        ? `${camera()?.name || ""} · ${fragments(m.intervals.length)}`
         : translate(
             status === "searching"
               ? "Поиск записей…"
@@ -741,11 +888,12 @@
       // Pin camera identity and the recorder's exact file path in the URL. Do not
       // use ByTime here: some DVRs ignore the channel on time-based playback.
       return (
-        "/api/" +
+        endpointBase +
         endpoint +
         "?" +
         new URLSearchParams({
           cam_id: String(camId || ""),
+          ...(archiveSource === "local" ? {tz: browserZone} : {}),
           mode,
           path: String(path || ""),
           start: C.local(start, " "),
@@ -755,7 +903,7 @@
         })
       );
     }
-    function seek(ms, autoplay = true) {
+    async function seek(ms, autoplay = true) {
       if (!m.loaded || !m.intervals.length) return;
       const camId = selectedCameraId();
       if (!valid(camId)) return;
@@ -774,6 +922,7 @@
       followCursor = true;
       m.cursor = target;
       updateCursor(true);
+      syncPosition();
       if (!interval) {
         stopPlayback();
         setState("gap");
@@ -792,23 +941,33 @@
         showControls();
         return;
       }
-      // Each play request is limited to the actual recorder file. This avoids the
-      // fragile multi-hour ByTime response and guarantees the path belongs to the
-      // selected camera/channel. Seeking opens the file containing the target.
+      // Serialize recorder sessions: first cancel the old play_id and wait for
+      // its server-side cleanup before asking the DVR for the next time range.
+      const stopPromise = stopPlayback(true);
+      const generation = playGeneration;
       const streamEnd = Math.min(m.range.end, fileEnd);
-      stopPlayback(true);
       playbackBase = target;
       playbackEnd = streamEnd;
       playbackRecordEnd = fileEnd;
       playbackRecordPath = path;
       playbackCameraId = String(camId);
       wantPlay = autoplay;
-      const generation = ++playGeneration;
-      video.playbackRate = m.speed;
-      video.dataset.archiveCameraId = String(camId);
       setState("loading");
       loading = true;
+      const stopped = await waitForPlaybackStop(stopPromise, 6000);
+      if (disposed || generation !== playGeneration) return;
+      if (!stopped) {
+        loading = false;
+        wantPlay = false;
+        setState("error", "Предыдущая архивная сессия ещё не закрылась. Подождите несколько секунд и повторите.");
+        showControls();
+        return;
+      }
+      replacePlaybackVideo();
+      video.playbackRate = m.speed;
+      video.dataset.archiveCameraId = String(camId);
       videoPlayId = newPlayId();
+      outputStartChecked = false;
       video.src = playbackURL(
         "playback",
         target,
@@ -834,20 +993,31 @@
             showControls();
           }
         });
+      // The backend's initial DVR read is bounded to 60 seconds. Keep a small
+      // client margin, then cancel the request instead of leaving an endless UI.
       loadTimer = setTimeout(() => {
         if (disposed || generation !== playGeneration || !loading) return;
-        stopPlayback();
+        stopPlayback(true);
         setState(
           "error",
-          "Регистратор не передал видеофайл за отведённое время. Проверьте путь записи и подключение к регистратору.",
+          archiveSource === "local" ? "Сервер WVW не передал запись за отведённое время." : "Регистратор не передал видеокадры за 65 секунд. Проверьте запись и повторите попытку.",
         );
-      }, 125000);
+        showControls();
+      }, 65000);
     }
     function playToggle() {
       if (status === "searching" || !m.intervals.length) return;
+      if (status === "loading") {
+        stopPlayback(true);
+        setState("paused");
+        showControls();
+        return;
+      }
       if (wantPlay && video.hasAttribute("src") && !video.ended) {
         wantPlay = false;
         clearTimeout(loadTimer);
+        clearTimeout(stallTimer);
+        stallTimer = 0;
         loading = false;
         video.pause();
         setState("paused");
@@ -921,7 +1091,7 @@
       searchAbort = new AbortController();
       const generation = ++searchGeneration,
         camId = activeCamId;
-      stopPlayback();
+      const stopPromise = stopPlayback();
       m.range = draft;
       m.view = { ...draft };
       m.records = [];
@@ -933,6 +1103,10 @@
       renderTimeline();
       $("#arc-search").disabled = true;
       try {
+        const stopped = await waitForPlaybackStop(stopPromise, 6000);
+        if (!stopped)
+          throw new Error("Предыдущая архивная сессия ещё закрывается. Повторите поиск через несколько секунд.");
+        if (disposed || generation !== searchGeneration) return;
         const records = await api(
           "/api/recordings?" +
             new URLSearchParams({
@@ -961,6 +1135,7 @@
             : (m.intervals[0]?.start ?? null);
         setState(m.intervals.length ? "ready" : "empty");
         renderTimeline();
+        syncPosition();
       } catch (e) {
         if (disposed || generation !== searchGeneration || abortError(e))
           return;
@@ -1009,6 +1184,11 @@
       );
       renderTimeline();
     }
+    function paintImageZoom() {
+      const transform = `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.scale})`;
+      video.style.transform = transform;
+      $("#arc-last-frame").style.transform = transform;
+    }
     function applyZoom(next, px = 0, py = 0) {
       zoom = C.zoomPoint(
         zoom.scale,
@@ -1020,12 +1200,12 @@
         layer.clientWidth,
         layer.clientHeight,
       );
-      video.style.transform = `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.scale})`;
+      paintImageZoom();
       viewer.classList.toggle("is-zoomed", zoom.scale > 1);
-      $("#arc-zoom-value").textContent = `${Number(zoom.scale.toFixed(1))}×`;
+      $("#arc-zoom-value").textContent = `${number(zoom.scale)}×`;
       $("#arc-zoom-indicator").hidden = zoom.scale <= 1;
       $("#arc-zoom-indicator").textContent =
-        `${Number(zoom.scale.toFixed(1))}× · перетащите изображение`;
+        `${number(zoom.scale)}×`;
     }
     function fullscreen() {
       if (document.fullscreenElement) document.exitFullscreen?.();
@@ -1042,12 +1222,13 @@
           );
     }
     function stopAudio() {
-      cancelRemote(soundCameraId, soundPlayId);
+      const pending = cancelRemote(soundCameraId, soundPlayId);
       soundPlayId = null;
       soundCameraId = null;
       sound.pause();
       sound.removeAttribute("src");
       sound.load();
+      return pending;
     }
     function updateAudioButton() {
       const button = $("#arc-audio-toggle");
@@ -1130,20 +1311,22 @@
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       canvas.getContext("2d").drawImage(video, 0, 0);
+      const png = options.snapshotFormat === "png";
       canvas.toBlob(
         (blob) => {
           if (!blob) return;
           const a = document.createElement("a"),
             url = URL.createObjectURL(blob);
           a.href = url;
-          a.download = `archive-${m.camId}-${C.local(m.cursor).replace(/[:T]/g, "-")}.jpg`;
+          a.download = `archive-${m.camId}-${C.local(m.cursor).replace(/[:T]/g, "-")}.${png ? "png" : "jpg"}`;
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 2000);
         },
-        "image/jpeg",
+        png ? "image/png" : "image/jpeg",
         0.95,
       );
     }
+    const exportTimers = new Set();
     function exportSelection() {
       if (
         !canExport() ||
@@ -1182,6 +1365,44 @@
         "",
         "time",
       );
+      if (options.trackDownloads) {
+        const identifier = crypto.randomUUID().replaceAll("-", "");
+        const url = new URL(frame.src, location.href);
+        url.searchParams.set("export_id", identifier);
+        frame.src = url.href;
+        let failures = 0;
+        let pending = false;
+        const timer = setInterval(async () => {
+          if (pending || disposed) return;
+          pending = true;
+          try {
+            const progress = await rawApi("/api/aurora/downloads/" + identifier);
+            if (disposed) return;
+            failures = 0;
+            const size = number(progress.bytes / 1048576) + " MB";
+            const labels = {
+              preparing: locale.startsWith("ru") ? "Подготовка фрагмента…" : "Preparing clip…",
+              sending: (locale.startsWith("ru") ? "Передано браузеру · " : "Transferred to browser · ") + size,
+              completed: (locale.startsWith("ru") ? "Фрагмент передан браузеру · " : "Clip transferred to browser · ") + size,
+              error: locale.startsWith("ru") ? "Передача фрагмента прервана" : "Clip transfer interrupted",
+            };
+            $("#arc-status-text").textContent = labels[progress.state] || "";
+            if (["completed", "error"].includes(progress.state)) {
+              clearInterval(timer);
+              exportTimers.delete(timer);
+              if (progress.state === "error") onError(labels.error);
+              else onSuccess(labels.completed);
+            }
+          } catch {
+            failures += 1;
+            if (failures >= 10) {
+              clearInterval(timer);
+              exportTimers.delete(timer);
+            }
+          } finally { pending = false; }
+        }, 1000);
+        exportTimers.add(timer);
+      }
       document.body.append(frame);
       setTimeout(() => frame.remove(), 6 * 3600 * 1000);
       $("#arc-status-text").textContent =
@@ -1215,7 +1436,9 @@
       invalidate();
       $("#arc-camera-title").textContent = camera()?.name || "";
       $(".arc-status > span:last-child").textContent =
-        `Время регистратора · ${camera()?.ip || "—"} · CH ${Number(camera()?.channel || 0) + 1}`;
+        archiveSource === "local"
+          ? `${translate("Время браузера")} · ${browserZone}`
+          : `Время регистратора · ${camera()?.ip || "—"} · CH ${Number(camera()?.channel || 0) + 1}`;
       applyZoom(1);
       loadAudioCapabilities();
       search();
@@ -1333,7 +1556,7 @@
       layer,
       "wheel",
       (e) => {
-        if (!video.videoWidth) return;
+        if (!video.videoWidth || !e.deltaY) return;
         e.preventDefault();
         const r = layer.getBoundingClientRect();
         applyZoom(
@@ -1356,7 +1579,8 @@
       showControls();
     });
     on(layer, "pointerdown", (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 && !(e.button === 2 && zoom.scale > 1)) return;
+      if (e.button === 2) e.preventDefault();
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       layer.setPointerCapture(e.pointerId);
       if (pointers.size === 2) {
@@ -1377,6 +1601,11 @@
         viewer.classList.add("is-panning");
       }
     });
+    on(layer, "contextmenu", (e) => {
+      if (zoom.scale <= 1 || e.button !== 2) return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
     on(layer, "pointermove", (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1387,21 +1616,13 @@
             Math.max(1, pinch.distance),
         );
       } else if (pan?.id === e.pointerId) {
-        zoom.x = C.clamp(
-          pan.baseX + e.clientX - pan.x,
-          (-layer.clientWidth * (zoom.scale - 1)) / 2,
-          (layer.clientWidth * (zoom.scale - 1)) / 2,
-        );
-        zoom.y = C.clamp(
-          pan.baseY + e.clientY - pan.y,
-          (-layer.clientHeight * (zoom.scale - 1)) / 2,
-          (layer.clientHeight * (zoom.scale - 1)) / 2,
-        );
-        video.style.transform = `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.scale})`;
+        zoom = C.zoomPoint(zoom.scale, zoom.scale, pan.baseX + e.clientX - pan.x,
+          pan.baseY + e.clientY - pan.y, 0, 0, layer.clientWidth, layer.clientHeight);
+        paintImageZoom();
       }
     });
     const releasePointer = (e) => {
-      pointers.delete(e.pointerId);
+      if (!pointers.delete(e.pointerId)) return;
       pinch = null;
       pan = null;
       viewer.classList.remove("is-panning");
@@ -1624,129 +1845,175 @@
       }
     });
 
-    on(video, "playing", () => {
-      if (
-        !video.hasAttribute("src") ||
-        playbackBase === null ||
-        String(playbackCameraId) !== String(m.camId) ||
-        String(video.dataset.archiveCameraId) !== String(m.camId)
-      )
-        return;
-      clearTimeout(loadTimer);
-      loading = false;
-      wantPlay = true;
-      video.playbackRate = m.speed;
-      setState("playing");
-      viewer.classList.add("has-frame");
-      clearFrame();
-      if (audioEnabled) {
-        if (!sound.hasAttribute("src")) startAudio();
-        else sound.play().catch(audioFailure);
-      }
-    });
-    on(video, "loadeddata", () => {
-      if (video.videoWidth) {
+    function bindVideoEvents(element) {
+      videoEvents = new AbortController();
+      const listen = (type, fn) => element.addEventListener(type, fn, { signal: videoEvents.signal });
+      const boundGeneration = playGeneration;
+      const isCurrent = () =>
+        !disposed && element === video && boundGeneration === playGeneration;
+      const armStallWatchdog = () => {
+        clearTimeout(stallTimer);
+        const observedTime = Number(element.currentTime) || 0;
+        stallTimer = setTimeout(() => {
+          stallTimer = 0;
+          if (!isCurrent() || !wantPlay || loading) return;
+          const currentTime = Number(element.currentTime) || 0;
+          if (currentTime > observedTime + 0.25) {
+            if (element.readyState < 3) armStallWatchdog();
+            return;
+          }
+          stopPlayback(true);
+          setState(
+            "error",
+            "Регистратор перестал передавать кадры. Последний полученный кадр сохранён; запись может быть короче указанного в архиве интервала.",
+          );
+          showControls();
+        }, 20000);
+      };
+      listen("playing", () => {
+        if (
+          !isCurrent() ||
+          !wantPlay ||
+          !element.hasAttribute("src") ||
+          playbackBase === null ||
+          String(playbackCameraId) !== String(m.camId) ||
+          String(element.dataset.archiveCameraId) !== String(m.camId)
+        ) return;
+        clearTimeout(loadTimer);
+        clearTimeout(stallTimer);
+        stallTimer = 0;
+        loading = false;
+        wantPlay = true;
+        element.playbackRate = m.speed;
+        setState("playing");
+        const statusText = $("#arc-status-text");
+        if (statusText) statusText.textContent = "Воспроизведение архива";
         viewer.classList.add("has-frame");
         clearFrame();
-      }
-      updateAudioButton();
-    });
-    on(video, "pause", () => sound.pause());
-    on(video, "canplay", () => {
-      if (String(video.dataset.archiveCameraId) !== String(m.camId)) return;
-      if (!wantPlay && status === "loading") {
-        clearTimeout(loadTimer);
-        loading = false;
-        setState("paused");
-      }
-    });
-    on(video, "waiting", () => {
-      if (
-        !video.hasAttribute("src") ||
-        !wantPlay ||
-        String(playbackCameraId) !== String(m.camId) ||
-        String(video.dataset.archiveCameraId) !== String(m.camId)
-      )
-        return;
-      // `waiting` is normal during transient DVR/network jitter. Before the first
-      // frame it may show the loading overlay; after playback began, do not
-      // replace the image with a blocking overlay or stop the stream. Keep the
-      // last frame visible and show a non-destructive status until `playing` fires.
-      if (loading) {
-        setState("loading");
-        return;
-      }
-      const statusText = $("#arc-status-text");
-      if (statusText) statusText.textContent = "Буферизация архива…";
-    });
-    on(video, "timeupdate", () => {
-      if (
-        playbackBase === null ||
-        !Number.isFinite(video.currentTime) ||
-        String(playbackCameraId) !== String(m.camId) ||
-        String(video.dataset.archiveCameraId) !== String(m.camId)
-      )
-        return;
-      const current = playbackBase + video.currentTime * 1000;
-      m.cursor = Math.min(playbackEnd, current);
-      updateCursor(true);
-    });
-    on(video, "ended", () => {
-      if (
-        playbackEnd === null ||
-        playbackBase === null ||
-        !video.ended ||
-        String(playbackCameraId) !== String(m.camId)
-      )
-        return;
-      const actual = Math.min(
-          playbackEnd,
-          playbackBase + video.currentTime * 1000,
-        ),
-        complete = playbackEnd - actual <= 3000;
-      const next = m.records.find(
-        (r) =>
-          recordPath(r) !== playbackRecordPath &&
-          Number.isFinite(recordStart(r)) &&
-          recordStart(r) >= playbackRecordEnd - 1000 &&
-          recordStart(r) < m.range.end,
-      );
-      m.cursor = complete ? playbackEnd : actual;
-      updateCursor(true);
-      if (
-        complete &&
-        wantPlay &&
-        next &&
-        (m.skipGaps || recordStart(next) - playbackRecordEnd <= 1500)
-      )
-        seek(Math.max(m.range.start, recordStart(next)), true);
-      else {
-        wantPlay = false;
-        sound.pause();
-        setState("paused");
+        if (!outputStartChecked && videoPlayId) {
+          outputStartChecked = true;
+          const playId = videoPlayId;
+          api("/api/archive/session?" + new URLSearchParams({cam_id: String(playbackCameraId), play_id: playId}))
+            .then((session) => {
+              const actual = C.time(session?.output_start);
+              if (!isCurrent() || videoPlayId !== playId || !Number.isFinite(actual)) return;
+              playbackBase = actual;
+              m.cursor = C.clamp(actual + element.currentTime * 1000, m.range.start, playbackEnd);
+              updateCursor(true);
+              syncPosition();
+            })
+            .catch(() => {});
+        }
+        if (audioEnabled) {
+          if (!sound.hasAttribute("src")) startAudio();
+          else sound.play().catch(audioFailure);
+        }
+      });
+      listen("loadeddata", () => {
+        if (!isCurrent()) return;
+        if (element.videoWidth) {
+          viewer.classList.add("has-frame");
+          clearFrame();
+        }
+        updateAudioButton();
+      });
+      listen("pause", () => {
+        if (isCurrent()) sound.pause();
+      });
+      listen("canplay", () => {
+        if (!isCurrent() || String(element.dataset.archiveCameraId) !== String(m.camId)) return;
+        if (!wantPlay && status === "loading") {
+          clearTimeout(loadTimer);
+          loading = false;
+          setState("paused");
+        }
+      });
+      const onBufferWait = () => {
+        if (
+          !isCurrent() ||
+          !element.hasAttribute("src") ||
+          !wantPlay ||
+          String(playbackCameraId) !== String(m.camId) ||
+          String(element.dataset.archiveCameraId) !== String(m.camId)
+        ) return;
+        if (loading) {
+          setState("loading");
+          return;
+        }
+        const statusText = $("#arc-status-text");
+        if (statusText) statusText.textContent = "Буферизация архива…";
+        if (!stallTimer) armStallWatchdog();
+      };
+      listen("waiting", onBufferWait);
+      listen("stalled", onBufferWait);
+      listen("timeupdate", () => {
+        if (
+          !isCurrent() ||
+          playbackBase === null ||
+          !Number.isFinite(element.currentTime) ||
+          String(playbackCameraId) !== String(m.camId) ||
+          String(element.dataset.archiveCameraId) !== String(m.camId)
+        ) return;
+        const current = playbackBase + element.currentTime * 1000;
+        m.cursor = Math.min(playbackEnd, current);
+        updateCursor(true);
+      });
+      listen("ended", () => {
+        if (
+          !isCurrent() ||
+          playbackEnd === null ||
+          playbackBase === null ||
+          !element.ended ||
+          String(playbackCameraId) !== String(m.camId)
+        ) return;
+        clearTimeout(stallTimer);
+        stallTimer = 0;
+        const actual = Math.min(
+            playbackEnd,
+            playbackBase + element.currentTime * 1000,
+          ),
+          complete = playbackEnd - actual <= 3000;
+        const next = m.records.find(
+          (r) =>
+            recordPath(r) !== playbackRecordPath &&
+            Number.isFinite(recordStart(r)) &&
+            recordStart(r) >= playbackRecordEnd - 1000 &&
+            recordStart(r) < m.range.end,
+        );
+        m.cursor = complete ? playbackEnd : actual;
+        updateCursor(true);
+        if (
+          complete &&
+          wantPlay &&
+          next &&
+          (m.skipGaps || recordStart(next) - playbackRecordEnd <= 1500)
+        ) seek(Math.max(m.range.start, recordStart(next)), true);
+        else {
+          wantPlay = false;
+          sound.pause();
+          setState("paused");
+          showControls();
+          if (!complete)
+            $("#arc-status-text").textContent =
+              "Регистратор завершил передачу раньше конца файла. Позиция сохранена.";
+        }
+      });
+      listen("error", () => {
+        if (
+          !isCurrent() ||
+          !element.hasAttribute("src") ||
+          String(playbackCameraId) !== String(m.camId) ||
+          String(element.dataset.archiveCameraId) !== String(m.camId)
+        ) return;
+        stopPlayback(true);
+        setState(
+          "error",
+          "Запись найдена, но воспроизведение не началось. Попробуйте начало записи или другой фрагмент.",
+        );
         showControls();
-        if (!complete)
-          $("#arc-status-text").textContent =
-            "Регистратор завершил передачу раньше конца файла. Позиция сохранена.";
-      }
-    });
-    on(video, "error", () => {
-      if (
-        disposed ||
-        !video.hasAttribute("src") ||
-        String(playbackCameraId) !== String(m.camId) ||
-        String(video.dataset.archiveCameraId) !== String(m.camId)
-      )
-        return;
-      clearTimeout(loadTimer);
-      loading = false;
-      wantPlay = false;
-      setState(
-        "error",
-        "Видео недоступно или кодек не поддерживается браузером. Проверьте выбранную камеру, время, регистратор и FFmpeg, затем повторите.",
-      );
-      showControls();
-    });
+      });
+    }
+    bindVideoEvents(video);
     on(document, "fullscreenchange", () => {
       if (!disposed) {
         applyZoom(zoom.scale);
@@ -1779,7 +2046,7 @@
     } catch (_) {}
     $("#arc-speed-warning").hidden = m.speed <= 1;
     function translateUI() {
-      if (locale !== "en-GB" || disposed) return;
+      if ((locale.startsWith("ru") && archiveSource !== "local") || disposed) return;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
@@ -1816,7 +2083,7 @@
         });
     }
     const translations = new MutationObserver(translateUI);
-    if (locale === "en-GB") {
+    if (!locale.startsWith("ru")) {
       translateUI();
       translations.observe(root, {
         subtree: true,
@@ -1851,9 +2118,7 @@
         $("#arc-camera-title").textContent = translate("Камера не выбрана");
         $(".arc-status > span:last-child").textContent = "—";
         onError(
-          locale === "en-GB"
-            ? "This camera is no longer available"
-            : "Камера больше не доступна для просмотра",
+          translate("Камера больше не доступна для просмотра"),
         );
       } else if (camera()) $("#arc-camera-title").textContent = camera().name;
       cameraOptions();
@@ -1869,6 +2134,8 @@
       if (camera()?.protocol !== "dvrip") {
         invalidate();
         setState("unsupported");
+      } else if (Number.isFinite(options.initialTime)) {
+        jump(options.initialTime, false);
       } else if (!m.loaded) search();
     }
     function dispose() {
@@ -1880,9 +2147,52 @@
       life.abort();
       resize.disconnect();
       clearTimeout(hideTimer);
+      clearTimeout(loadTimer);
+      clearTimeout(stallTimer);
+      exportTimers.forEach(clearInterval);
+      exportTimers.clear();
       stopPlayback();
     }
-    return dispose;
+    async function openDay(day) {
+      $("#arc-date").value = day;
+      m.custom = false;
+      $("#arc-custom-period").hidden = true;
+      $("#arc-period").setAttribute("aria-expanded", "false");
+      await search();
+    }
+    async function jump(time, autoplay = true) {
+      if (disposed || !Number.isFinite(time)) return;
+      const camId = selectedCameraId();
+      if (!m.loaded || time < m.range.start || time >= m.range.end) {
+        await openDay(C.local(time).slice(0, 10));
+      }
+      if (disposed || selectedCameraId() !== camId || !m.loaded || !m.intervals.length) return;
+      if (autoplay) seek(time);
+      else {
+        m.cursor = C.clamp(time, m.range.start, m.range.end - 1000);
+        renderTimeline();
+        syncPosition();
+      }
+    }
+    return Object.assign(dispose, {
+      jump,
+      day: openDay,
+      cameraId: selectedCameraId,
+      currentTime: () => m.cursor ?? C.dayRange($("#arc-date").value)?.start ?? Date.now(),
+      reload: () => search({ retainCursor: true }),
+      fullscreen,
+      snapshot,
+      clear: () => { stopPlayback(); setState(m.intervals.length ? "ready" : "empty"); },
+      month: async (start, end, signal) => {
+        const camId = selectedCameraId();
+        if (!camId || camera()?.protocol !== "dvrip") throw new Error(translate("Архив не поддерживается"));
+        const records = await api("/api/recordings?" + new URLSearchParams({
+          cam_id: camId, start: C.local(start, " "), end: C.local(end, " "), mode: "files",
+        }), { signal });
+        if (!Array.isArray(records)) throw new Error(translate("Регистратор вернул некорректный список записей."));
+        return C.normalize(records, start, end);
+      },
+    });
   }
   window.VMSArchive = { mount };
 })();
